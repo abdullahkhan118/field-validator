@@ -32,6 +32,11 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
     override val supportsK2: Boolean = true
 
     override fun ExtensionStorage.registerExtensions(configuration: CompilerConfiguration) {
+        // `IrGenerationExtension.registerExtension` (a companion-object function, called via
+        // the ExtensionStorage receiver) is how any number of IR extensions get registered —
+        // we only need the one. `configuration` would carry any -P plugin:...=... options a
+        // consumer passed in; we don't accept any today (see FieldValidatorGradlePlugin's
+        // applyToCompilation, which always returns an empty option list).
         IrGenerationExtension.registerExtension(ValidatedIrGenerationExtension())
     }
 }
