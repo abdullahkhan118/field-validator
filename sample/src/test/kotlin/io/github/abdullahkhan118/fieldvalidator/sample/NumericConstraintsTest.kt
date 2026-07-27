@@ -1,6 +1,5 @@
 package io.github.abdullahkhan118.fieldvalidator.sample
 
-import io.github.abdullahkhan118.fieldvalidator.annotations.Validated
 import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.byte.Distinct as ByteDistinct
 import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.byte.Range as ByteRange
 import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.double.Range as DoubleRange
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
-@Validated
 data class NumericSample(
     @LongRange(min = 0L, max = 1_000_000L)
     @LongDistinct(values = [10L, 20L, 30L])

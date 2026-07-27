@@ -5,10 +5,18 @@ make `User(...)` construction automatically throw on invalid data, with zero boi
 `User.kt` itself. If you're touching either module, or wondering why they exist instead of just
 extending `:processor` (the KSP module), read this first.
 
+Looking to apply this same injection pattern somewhere else — a top-level `val`/`var`, or a
+function's parameters? See [`ir-extension-patterns.md`](ir-extension-patterns.md) instead; it
+picks up from here.
+
+Trying to trace *when* each function in this plugin actually runs — build time vs. compile time,
+and in what order relative to KSP? See
+[`compiler-plugin-execution-flow.md`](compiler-plugin-execution-flow.md).
+
 ## The problem these modules solve
 
 `:processor` (a KSP `SymbolProcessor`) reads the `@Range`/`@Pattern`/`@Distinct`/etc. annotations
-on a `@Validated` class and generates a `<ClassName>Validator` object with a `validate` function
+on a class's properties and generates a `<ClassName>Validator` object with a `validate` function
 that throws on the first violated constraint. That part works well — but KSP is **strictly
 additive**: it can only generate brand-new files, never modify the class it read the annotations
 from. So on its own, KSP gets you exactly one file (`UserValidator.kt`) and nothing that actually
@@ -16,9 +24,10 @@ from. So on its own, KSP gets you exactly one file (`UserValidator.kt`) and noth
 constructing a `User`, or add `init { UserValidator.validate(this) }` to `User` itself by hand.
 Forgettable, and nothing catches the omission at compile time.
 
-`:compiler-plugin` closes that gap: it's a real Kotlin compiler plugin that finds every
-`@Validated` class and mutates its primary constructor to append a call to
-`<ClassName>Validator.validate(this)` — automatically, with no line for you to remember to write.
+`:compiler-plugin` closes that gap: it's a real Kotlin compiler plugin that finds every class
+with a matching generated `<ClassName>Validator` and mutates its primary constructor to append a
+call to `<ClassName>Validator.validate(this)` — automatically, with no line for you to remember
+to write.
 
 ## Why this needed a compiler plugin instead of "just KSP"
 
@@ -53,18 +62,26 @@ plugin is structured — it's not an idiosyncrasy of this project.
 
 ## What `ValidatedIrGenerationExtension` actually does
 
-In short: for every `@Validated` class, find its `<ClassName>Validator` (already compiled by the
-time this runs — KSP's `kspKotlin` task feeds its generated sources into this same
-`compileKotlin` invocation's source set, before IR generation happens), and append one IR
-statement — `<ClassName>Validator.validate(this)` — to the end of its primary constructor body.
-That position is exactly where a hand-written trailing `init { ... }` block's statements would
-sit, since Kotlin lowers `init` blocks and constructor-parameter property assignments into the
-primary constructor's body in declaration order.
+In short: for *every* class in the module, try to resolve a same-named `<ClassName>Validator` in
+the same package (already compiled by the time this runs — KSP's `kspKotlin` task feeds its
+generated sources into this same `compileKotlin` invocation's source set, before IR generation
+happens). If one resolves, append one IR statement — `<ClassName>Validator.validate(this)` — to
+the end of its primary constructor body. That position is exactly where a hand-written trailing
+`init { ... }` block's statements would sit, since Kotlin lowers `init` blocks and
+constructor-parameter property assignments into the primary constructor's body in declaration
+order.
+
+There's deliberately no annotation check anywhere in this plugin (see "How it decides which
+classes to touch" in `ValidatedIrGenerationExtension`'s own KDoc for the earlier `@Validated`
+design this replaced, and why it was dropped). The plugin doesn't need to know *why* a class has
+a validator — only *whether* one exists — so "does `referenceClass` resolve something?" is both
+the detection mechanism and the only one that can never disagree with what `:processor` actually
+generated.
 
 It deliberately does **not** reimplement any constraint-checking logic. `:processor` owns "what
-the checks are"; this plugin owns "make sure they run." Don't blur that line — if you're tempted
-to add IR-level checks here, that logic almost certainly belongs in `:processor` instead, with
-this plugin staying a thin "make sure `validate()` gets called" layer.
+the checks are, and which classes get one"; this plugin owns "make sure they run." Don't blur that
+line — if you're tempted to add IR-level checks here, that logic almost certainly belongs in
+`:processor` instead, with this plugin staying a thin "make sure `validate()` gets called" layer.
 
 ### If you need to extend the IR logic
 
@@ -75,11 +92,45 @@ things you might want to change:
   `body.statements.add(validateCall)` inserts relative to the existing statements — `add(0, ...)`
   for "run before anything else," though note the constructor parameters aren't yet assigned to
   fields at that point if you go that route.
-- **Skip certain classes**: add a condition inside `processContainer`'s `if (irClass.hasAnnotation(...))`
-  check.
+- **Change which classes qualify**: since detection is purely "does `<ClassName>Validator`
+  resolve," changing which classes get a validator injected means changing which classes
+  `:processor` *generates* one for (`ValidatorProcessor.hasConstraintAnnotatedProperty`) — not
+  anything in this plugin.
 - **Support validating a different function shape**: the lookup of the `validate` function by
   name (`"validate"`) and single value-parameter assumption both live in `injectValidationCall` —
   update both if `:processor`'s generated `Validator` interface shape ever changes.
+
+## Why the generated validator can't be called from anywhere except this plugin
+
+`ValidatorProcessor.generateValidator` marks the generated object `private` — Kotlin's file-scoped
+visibility for top-level declarations. Since `UserValidator` lives in its own generated file
+(`UserValidator.kt`), that visibility modifier means **no other file, including `User.kt` itself,
+can call `UserValidator.validate(...)` directly** — try writing that call by hand anywhere and the
+Kotlin compiler rejects it with "cannot access '...': it is private in file."
+
+This looks like it should conflict with what `:compiler-plugin` does — doesn't it also need to
+call `UserValidator.validate(this)`? It doesn't conflict, for a reason worth understanding
+precisely: **`private` is a source-level call-resolution rule enforced by the frontend, not a
+property of the compiled declaration itself.** By the time `:compiler-plugin`'s
+`IrGenerationExtension` runs, frontend resolution (and its visibility checking) has already
+finished — the plugin isn't writing Kotlin *source* that needs to resolve through the normal
+name-lookup-plus-visibility-check pipeline; it's constructing an `IrCall` directly against an
+already-resolved `IrClassSymbol`/`IrSimpleFunctionSymbol`, obtained via `IrPluginContext
+.referenceClass`. That's a different code path entirely from "the user wrote `Foo.bar()` and the
+compiler needs to decide if that's allowed" — there's no allowed/disallowed check to bypass,
+because there's no source-level reference being resolved at all.
+
+Practically, this means:
+
+- Any other hand-written Kotlin code in the project — including `User.kt` itself — **cannot**
+  call `UserValidator.validate(...)` directly; the only path to it is the constructor call this
+  plugin injects.
+- `:compiler-plugin` **can** still call it, because it isn't going through that source-level path.
+- This is not a JVM-bytecode-level guarantee. Kotlin's top-level `private` is enforced by the
+  Kotlin compiler for other Kotlin call sites; it doesn't claim to defend against, say, Java
+  interop or reflection deliberately reaching into the class. For this project's purpose (stop
+  other developers from accidentally or casually calling the generated validator directly), that
+  Kotlin-compiler-level enforcement is the actual goal, not a JVM-hardened security boundary.
 
 ## The local mavenLocal workflow (read this before your build fails mysteriously)
 
@@ -142,9 +193,11 @@ doesn't require it.
 
 There's no KotlinPoet-style textual output to read for this plugin the way there is for
 `:processor`'s generated `.kt` files — IR is a binary tree, not text. The most direct sanity check
-is behavioral: construct an invalid instance of a `@Validated` class and confirm it throws with no
-explicit `validate()` call anywhere in the calling code (see
-`sample/src/main/kotlin/.../Main.kt` and `UserValidatorTest.kt` for exactly this pattern).
+is behavioral: construct an invalid instance of a class with a constraint-annotated property and
+confirm it throws with no explicit `validate()` call anywhere in the calling code (see
+`sample/src/main/kotlin/.../Main.kt` and `UserValidatorTest.kt` for exactly this pattern) — and
+also confirm you *cannot* write `UserValidator.validate(...)` directly anywhere else and have it
+compile, per the `private`-visibility section above.
 
 To confirm at the bytecode level, `javap -c -p` on the compiled `User.class` shows the injected
 call plainly, right after the field assignments and before the constructor returns:
@@ -168,3 +221,27 @@ That's exactly the shape this plugin is meant to produce: `UserValidator.validat
 once every constructor-parameter field has been assigned, with the return value discarded (`pop`)
 since the constructor doesn't need it — `validate` communicates failure via throwing, not via its
 return value.
+
+## Further reading
+
+JetBrains doesn't publish a stable, versioned API reference for the FIR/IR compiler-plugin
+surface the way it does for kotlinlang's language docs — which is exactly why this project's own
+gotchas list above includes "unzip the compiler jar and grep it" as a real, expected step, not a
+last resort. The sources below are the ones actually worth starting from; treat anything else you
+find (blog posts, Stack Overflow answers) as possibly stale, since this API has changed shape
+significantly across Kotlin versions (most recently the K1→K2 transition).
+
+- [`kotlinlang.org/docs/ksp-overview.html`](https://kotlinlang.org/docs/ksp-overview.html) — the
+  official KSP docs, for the `:processor` side of this project's design (not the compiler-plugin
+  side, but essential context for the "KSP owns checks, compiler plugin owns wiring" split).
+- [`github.com/google/ksp`](https://github.com/google/ksp) — KSP's own source and issue tracker.
+- [`github.com/JetBrains/kotlin`](https://github.com/JetBrains/kotlin) — the compiler itself.
+  There is no separate published Javadoc/KDoc site for its internals; reading the source directly
+  (or the jar, as this project's gotchas section describes) is the normal way to find exact
+  package locations and method signatures for FIR/IR types.
+- [`github.com/JetBrains/kotlin-compiler-plugin-template`](https://github.com/JetBrains/kotlin-compiler-plugin-template) —
+  JetBrains' own minimal example project wiring up a `CompilerPluginRegistrar` + Gradle subplugin,
+  the same two-module shape this project's `:compiler-plugin`/`:compiler-plugin-gradle` follow.
+- [`github.com/Kotlin/KEEP`](https://github.com/Kotlin/KEEP) — Kotlin Evolution and Enhancement
+  Proposals; searching it for "compiler plugin" or "IR" surfaces the design discussions behind
+  several of the APIs used here, which is often more informative than any single doc page.
