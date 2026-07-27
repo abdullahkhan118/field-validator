@@ -13,6 +13,10 @@ Trying to trace *when* each function in this plugin actually runs — build time
 and in what order relative to KSP? See
 [`compiler-plugin-execution-flow.md`](compiler-plugin-execution-flow.md).
 
+Starting a *new* annotation processor, IR extension, or FIR checker from scratch (in this project
+or another one)? [`writing-compiler-extensions.md`](writing-compiler-extensions.md) is the
+from-zero how-to guide, independent of this project's validation-specific use case.
+
 ## The problem these modules solve
 
 `:processor` (a KSP `SymbolProcessor`) reads the `@Range`/`@Pattern`/`@Distinct`/etc. annotations
@@ -49,6 +53,14 @@ We went through this reasoning at length before building it; the short version:
     idea as `:processor`'s `ValidatorProcessorProvider`, different registration interface).
   - `ValidatedIrGenerationExtension` — the actual IR mutation logic. Read its KDoc first; it's
     the part worth understanding deeply if you're extending this.
+  - `ValidatedFirCheckers.kt` — a separate concern from everything above: a FIR checker that
+    reports a compile-time error when a constraint annotation (`@Range`, `@Pattern`, `@Distinct`)
+    is applied to a property of the wrong type (e.g. a numeric `@Range` on a `String`). This
+    doesn't inject or generate anything — it only makes an existing mistake fail loudly, at the
+    right source location, instead of surfacing as a confusing error inside the KSP-generated
+    file. See its own KDoc for why this specifically needed FIR rather than KSP or IR, and
+    [`writing-compiler-extensions.md`](writing-compiler-extensions.md) for how the diagnostic/
+    renderer-registration machinery works in general.
 
 - **`:compiler-plugin-gradle`** — a *Gradle* plugin (`KotlinCompilerPluginSupportPlugin`) that
   tells Gradle's Kotlin support "add `:compiler-plugin`'s jar to `kotlinc`'s plugin classpath for
