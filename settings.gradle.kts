@@ -17,5 +17,6 @@ include(
     ":processor",
     ":compiler-plugin",
     ":compiler-plugin-gradle",
+    ":detekt-rules",
     ":sample",
 )
