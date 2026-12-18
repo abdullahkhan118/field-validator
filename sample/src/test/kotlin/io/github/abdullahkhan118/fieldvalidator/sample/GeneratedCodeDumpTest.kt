@@ -15,8 +15,8 @@ class GeneratedCodeDumpTest {
         val user = File(views, "User.kt")
         assertTrue(user.exists(), "expected ${user.absolutePath}; disable with -Pfieldvalidator.dumpGeneratedCode=false")
         val text = user.readText()
-        assertTrue(text.contains("[FIR] declared: private fun `\$validateConstructorProperties`(): Unit"), text)
-        assertTrue(text.contains("init {\n        `\$validateConstructorProperties`()"), "the init block must call the method:\n$text")
+        assertTrue(text.contains("[FIR] declared: private fun validate(): Unit"), text)
+        assertTrue(text.contains("init {\n        validate()"), "the init block must call the method:\n$text")
         assertTrue(text.contains("checkRange(") && text.contains("checkEmail("), text)
         assertTrue(text.contains("kotlinx.serialization decoding constructor"), text)
     }
@@ -24,7 +24,7 @@ class GeneratedCodeDumpTest {
     @Test
     fun `body properties, setters and secondary constructors are visible for Settings`() {
         val text = File(views, "Settings.kt").readText()
-        assertTrue(text.contains("[FIR] declared: private fun `\$validateBodyProperties`(): Unit"), text)
+        assertTrue(text.contains("[FIR] declared: private fun validateBody(): Unit"), text)
         assertTrue(text.contains("var retries: Int\n        set(value) {"), text)
         assertTrue(text.contains("appended to the end of constructor(label: String)"), text)
     }

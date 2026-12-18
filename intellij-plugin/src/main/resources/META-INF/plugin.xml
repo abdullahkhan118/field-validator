@@ -8,7 +8,7 @@
     the method bodies, <code>init</code> blocks, setter checks and constructor calls it adds (IR).
     <ul>
       <li>The editor runs field-validator's frontend (FIR) part, like kotlinx.serialization's: the generated
-          <code>$validate...</code> members exist in the editor and constraint mistakes (bad regex, wrong type, min &gt; max)
+          <code>validate()</code> members exist in the editor and constraint mistakes (bad regex, wrong type, min &gt; max)
           are underlined while you type.</li>
       <li>A gutter icon on every constrained class, function and secondary constructor opens the generated code.</li>
       <li><b>Code | Show Generated Code (field-validator)</b> does the same for the declaration at the caret.</li>

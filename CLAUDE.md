@@ -69,7 +69,7 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
   - kotlinx.serialization's synthetic decoding constructor: if it already exists when we run,
     the same checks are appended; if we run first, serialization copies our init block. Both
     plugin orders are tested (`SerializationTest`).
-- `ValidationDeclarationGenerator.kt` (FIR) declares the private `$validate...` members on constrained classes; `ClassProcessor` (IR) fills
+- `ValidationDeclarationGenerator.kt` (FIR) declares the private `validate()` members on constrained classes; `ClassProcessor` (IR) fills
   their bodies and adds the `init` calls. If FIR missed a class (aliased import) IR creates the member itself.
 - `GeneratedCodeDumper.kt` / `GeneratedSourceView.kt` write the KSP-style view to `build/generated/field-validator/<compilation>/`
   (`kotlin/` labelled [FIR]/[IR] views, `ir/` raw dumps). The compiler option `dumpDir` comes from the Gradle plugin

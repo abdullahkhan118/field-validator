@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Makes the IntelliJ editor run field-validator's FIR extension, the way it runs kotlinx.serialization's:
  * when the editor finds field-validator's compiler plugin in a project's build, this provider hands it a FIR-only
  * jar bundled with this IntelliJ plugin, compiled for the Kotlin version embedded in the running IDE. The editor
- * then knows the generated `$validate...` members and reports the constraint compile errors while typing.
+ * then knows the generated `validate()` members and reports the constraint compile errors while typing.
  *
  * IntelliJ asks every provider about every compiler-plugin jar of a project; this one answers only for
  * field-validator's, and only when it ships a jar for the IDE's Kotlin version (otherwise the editor simply does

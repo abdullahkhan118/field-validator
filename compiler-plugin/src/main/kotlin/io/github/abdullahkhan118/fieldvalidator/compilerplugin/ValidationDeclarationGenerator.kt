@@ -7,6 +7,7 @@ import org.jetbrains.kotlin.descriptors.Visibilities
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.declarations.DirectDeclarationsAccess
 import org.jetbrains.kotlin.fir.declarations.FirConstructor
+import org.jetbrains.kotlin.fir.declarations.FirFunction
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.declarations.FirRegularClass
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
@@ -27,13 +28,30 @@ internal object FieldValidatorKey : GeneratedDeclarationKey() {
     override fun toString(): String = "FieldValidatorKey"
 }
 
-/** Names of the private methods generated inside a constrained class. `$` keeps them clear of user code. */
-internal const val VALIDATE_CONSTRUCTOR_PROPERTIES = "\$validateConstructorProperties"
-internal const val VALIDATE_BODY_PROPERTIES = "\$validateBodyProperties"
+/**
+ * Names of the private methods generated inside a constrained class:
+ * - `validate()` checks the constructor properties; the first generated `init` block calls it,
+ * - `validateBody()` checks properties declared in the class body (only for classes that have such constraints).
+ *
+ * If the class already declares a parameterless function with that name, the generated one is called
+ * `validateConstraints()` / `validateBodyConstraints()` instead (then `...$fieldValidator`), so user code never clashes.
+ * The FIR declaration generator, the IR extension and the IntelliJ plugin all use this rule.
+ */
+internal object GeneratedNames {
+    const val VALIDATE = "validate"
+    const val VALIDATE_BODY = "validateBody"
+
+    fun constructorMethod(taken: Set<String>): String = pick(VALIDATE, taken)
+
+    fun bodyMethod(taken: Set<String>): String = pick(VALIDATE_BODY, taken)
+
+    private fun pick(base: String, taken: Set<String>): String =
+        sequenceOf(base, "${base}Constraints", "$base\$fieldValidator").first { it !in taken }
+}
 
 /**
  * FIR half of the code generation, modelled on kotlinx.serialization: it *declares* the private
- * validation methods on every class that carries constraint annotations, so they are real members the
+ * validation methods (`validate()`, and `validateBody()` when body properties are constrained) on every class that carries constraint annotations, so they are real members the
  * compiler, the IDE and the Kotlin metadata know about. The IR extension later fills in their bodies and
  * adds the `init` blocks that call them.
  *
@@ -55,16 +73,22 @@ internal class ValidationDeclarationGenerator(session: FirSession) : FirDeclarat
         val parameterPropertyAnnotated = fromParameters.any { it.hasConstraint() }
         val bodyPropertyAnnotated = inBody.any { it.hasConstraint() }
 
+        // Parameterless functions the class declares itself: a generated name must not clash with them.
+        val taken = klass.declarations.mapNotNull { declaration ->
+            val function = declaration as? FirFunction ?: return@mapNotNull null
+            if (function is FirConstructor || function.valueParameters.isNotEmpty()) return@mapNotNull null
+            (function.symbol as? FirNamedFunctionSymbol)?.name?.asString()
+        }.toSet()
+
         return buildSet {
-            if (constructorParameterAnnotated || parameterPropertyAnnotated) add(Name.identifier(VALIDATE_CONSTRUCTOR_PROPERTIES))
-            if (bodyPropertyAnnotated) add(Name.identifier(VALIDATE_BODY_PROPERTIES))
+            if (constructorParameterAnnotated || parameterPropertyAnnotated) add(Name.identifier(GeneratedNames.constructorMethod(taken)))
+            if (bodyPropertyAnnotated) add(Name.identifier(GeneratedNames.bodyMethod(taken)))
         }
     }
 
     override fun generateFunctions(callableId: CallableId, context: MemberGenerationContext?): List<FirNamedFunctionSymbol> {
         val owner = context?.owner ?: return emptyList()
-        val name = callableId.callableName.asString()
-        if (name != VALIDATE_CONSTRUCTOR_PROPERTIES && name != VALIDATE_BODY_PROPERTIES) return emptyList()
+        if (callableId.callableName !in getCallableNamesForClass(owner, context)) return emptyList()
         val function = createMemberFunction(owner, FieldValidatorKey, callableId.callableName, session.builtinTypes.unitType.coneType) {
             visibility = Visibilities.Private
         }

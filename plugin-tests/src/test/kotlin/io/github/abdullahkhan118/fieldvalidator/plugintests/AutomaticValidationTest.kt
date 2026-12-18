@@ -25,7 +25,7 @@ class AutomaticValidationTest {
         val frames = result.assertViolation("make", 7).stackTrace.map { "${it.className}.${it.methodName}" }
 
         val check = frames.indexOfFirst { it.endsWith("ChecksKt.checkRange") }
-        val validate = frames.indexOf("User.\$validateConstructorProperties")
+        val validate = frames.indexOf("User.validate")
         val constructor = frames.indexOf("User.<init>")
         assertTrue(check >= 0 && validate >= 0 && constructor >= 0, "expected check, validate and constructor frames in $frames")
         // Innermost first: the runtime check, called by the generated private method, called by the constructor.
@@ -103,12 +103,12 @@ class AutomaticValidationTest {
     fun `the generated validate method is private so only the object itself can call it`() {
         val source = """
             class A(@Range(min = 1) val n: Int)
-            fun peek(a: A) = a.`${'$'}validateConstructorProperties`()
+            fun peek(a: A) = a.validate()
         """.trimIndent()
         val result = Harness.compile(source)
         assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, result.exitCode, result.messages)
         assertTrue(
-            result.messages.contains("validateConstructorProperties") && result.messages.contains("private"),
+            result.messages.contains("validate") && result.messages.contains("private"),
             "calling the generated method from outside must be rejected as private:\n${result.messages}",
         )
     }

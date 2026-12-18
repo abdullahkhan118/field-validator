@@ -22,7 +22,7 @@ class GeneratedCodeTest : BasePlatformTestCase() {
         class User {
             // [IR] init block inserted right after the constructor properties, before the body initializers
             init {
-                `${'$'}validateConstructorProperties`()
+                validate()
             }
         }
     """.trimIndent()

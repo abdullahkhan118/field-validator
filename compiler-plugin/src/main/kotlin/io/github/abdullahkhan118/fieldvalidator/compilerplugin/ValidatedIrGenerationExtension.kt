@@ -116,8 +116,8 @@ private class ParameterConstraints(
  *
  * ```kotlin
  * class User(@Range(min = 18) val age: Int) {
- *     private fun `$validateConstructorProperties`() { checkRange("User", "age", "", this.age, 18, ...) }
- *     init { this.`$validateConstructorProperties`() }          // right after the constructor properties
+ *     private fun validate() { checkRange("User", "age", "", this.age, 18, ...) }
+ *     init { this.validate() }          // right after the constructor properties
  *     // properties declared in the body: another private method + an init block at the end of the class
  * }
  * ```
@@ -167,10 +167,10 @@ private class ClassProcessor(
         (propertyParams + bodyValues).forEach { insertIntoSetter(it) }
 
         val constructorMethod = propertyParams.takeIf { it.isNotEmpty() }
-            ?.let { generateValidateFunction("\$validateConstructorProperties", it) }
+            ?.let { generateValidateFunction(GeneratedNames.constructorMethod(userFunctionNames), it) }
         // A `lateinit` property has no value yet during construction: only its setter checks it.
         val bodyMethod = bodyValues.filter { it.property?.isLateinit != true }.takeIf { it.isNotEmpty() }
-            ?.let { generateValidateFunction("\$validateBodyProperties", it) }
+            ?.let { generateValidateFunction(GeneratedNames.bodyMethod(userFunctionNames), it) }
 
         if (constructorMethod != null) {
             val lastConstructorProperty = irClass.declarations.indexOfLast { decl -> propertyParams.any { it.property === decl } }
@@ -291,15 +291,25 @@ private class ClassProcessor(
         return function
     }
 
-    private fun generatedFunction(name: String): IrSimpleFunction? =
+    /** Parameterless functions the class declares itself (same rule as the FIR declaration generator). */
+    private val userFunctionNames: Set<String> by lazy {
         irClass.declarations.filterIsInstance<IrSimpleFunction>()
-            .firstOrNull { it.name.asString() == name && it.origin is IrDeclarationOrigin.GeneratedByPlugin }
+            .filter { !it.isGeneratedByUs() && it.origin == IrDeclarationOrigin.DEFINED }
+            .filter { function -> function.parameters.none { it.kind == IrParameterKind.Regular } }
+            .map { it.name.asString() }
+            .toSet()
+    }
+
+    private fun IrSimpleFunction.isGeneratedByUs(): Boolean =
+        (origin as? IrDeclarationOrigin.GeneratedByPlugin)?.pluginKey == FieldValidatorKey
+
+    private fun generatedFunction(name: String): IrSimpleFunction? =
+        irClass.declarations.filterIsInstance<IrSimpleFunction>().firstOrNull { it.name.asString() == name && it.isGeneratedByUs() }
 
     /** Every method FIR declared needs a body, even if no check ended up in it. */
     private fun fillUnusedGeneratedFunctions() {
         irClass.declarations.filterIsInstance<IrSimpleFunction>()
-            .filter { it.origin is IrDeclarationOrigin.GeneratedByPlugin && it.body == null }
-            .filter { it.name.asString() == VALIDATE_CONSTRUCTOR_PROPERTIES || it.name.asString() == VALIDATE_BODY_PROPERTIES }
+            .filter { it.isGeneratedByUs() && it.body == null }
             .forEach { it.body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET) }
     }
 

@@ -29,11 +29,11 @@ class SourcePositionTest {
             fun badTags() = User(30, "x", listOf("a", "b", "c"))
             """.trimIndent(),
         )
-        val age = frame(result.assertViolation("badAge"), "\$validateConstructorProperties")
+        val age = frame(result.assertViolation("badAge"), "validate")
         assertEquals("T.kt", age.fileName)
         assertEquals(offset + 2, age.lineNumber, "age violation must point at the @Range line")
-        assertEquals(offset + 3, frame(result.assertViolation("badName"), "\$validateConstructorProperties").lineNumber)
-        assertEquals(offset + 4, frame(result.assertViolation("badTags"), "\$validateConstructorProperties").lineNumber)
+        assertEquals(offset + 3, frame(result.assertViolation("badName"), "validate").lineNumber)
+        assertEquals(offset + 4, frame(result.assertViolation("badTags"), "validate").lineNumber)
     }
 
     @Test

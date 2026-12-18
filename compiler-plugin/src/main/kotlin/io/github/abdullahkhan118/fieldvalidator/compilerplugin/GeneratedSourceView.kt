@@ -77,19 +77,19 @@ internal object GeneratedSourceRenderer {
             blocks += buildString {
                 appendLine("$INDENT// [IR] init block inserted ${init.position}")
                 appendLine("${INDENT}init {")
-                appendLine("$INDENT$INDENT`${init.method}`()")
+                appendLine("$INDENT$INDENT${identifier(init.method)}()")
                 append("$INDENT}")
             }
         }
         view.methods.forEach { method ->
             blocks += buildString {
                 if (method.declaredInFir) {
-                    appendLine("$INDENT// [FIR] declared: private fun `${method.name}`(): Unit")
+                    appendLine("$INDENT// [FIR] declared: private fun ${identifier(method.name)}(): Unit")
                 } else {
                     appendLine("$INDENT// [IR]  declared (the frontend did not see this class, e.g. an aliased annotation import)")
                 }
                 appendLine("$INDENT// [IR]  body:")
-                appendLine("${INDENT}private fun `${method.name}`() {")
+                appendLine("${INDENT}private fun ${identifier(method.name)}() {")
                 method.checks.forEach { appendLine("$INDENT$INDENT$it") }
                 append("$INDENT}")
             }
@@ -107,7 +107,7 @@ internal object GeneratedSourceRenderer {
         view.constructorCalls.forEach { call ->
             blocks += buildString {
                 appendLine("$INDENT// [IR] appended to the end of ${call.constructor}:")
-                append(call.methods.joinToString("\n") { "$INDENT//     `$it`()" })
+                append(call.methods.joinToString("\n") { "$INDENT//     ${identifier(it)}()" })
             }
         }
         appendLine(blocks.joinToString("\n\n"))
@@ -126,6 +126,9 @@ internal object GeneratedSourceRenderer {
             view.checks.forEach { appendLine("//     $it") }
         }
     }
+
+    /** [name] as written in Kotlin source: backticks only when it is not a plain identifier (the `$` fallback). */
+    fun identifier(name: String): String = if (Regex("[A-Za-z_][A-Za-z0-9_]*").matches(name)) name else "`$name`"
 
     /** A Kotlin string literal for [value]. */
     fun string(value: String): String = buildString {

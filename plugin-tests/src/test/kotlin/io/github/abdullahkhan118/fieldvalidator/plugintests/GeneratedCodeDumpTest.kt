@@ -33,10 +33,10 @@ class GeneratedCodeDumpTest {
 
         val user = view(dir, "User.kt").readText()
         assertFalse(user.contains("package "), "a root-package class has no package line:\n$user")
-        assertTrue(user.contains("// [FIR] declared: private fun `\$validateConstructorProperties`(): Unit"), user)
-        assertTrue(user.contains("// [FIR] declared: private fun `\$validateBodyProperties`(): Unit"), user)
+        assertTrue(user.contains("// [FIR] declared: private fun validate(): Unit"), user)
+        assertTrue(user.contains("// [FIR] declared: private fun validateBody(): Unit"), user)
         assertTrue(user.contains("// [IR] init block inserted right after the constructor properties"), user)
-        assertTrue(user.contains("init {\n        `\$validateConstructorProperties`()\n    }"), user)
+        assertTrue(user.contains("init {\n        validate()\n    }"), user)
         assertTrue(
             user.contains("checkRange(className = \"User\", property = \"age\", message = \"\", value = this.age, min = 18L, max = 150L)"),
             user,
@@ -64,8 +64,8 @@ class GeneratedCodeDumpTest {
     fun `the raw compiler dump is written next to the views`(@TempDir dir: File) {
         Harness.compile(source, dumpDir = dir)
         val raw = File(dir, "ir/User.ir.txt").readText()
-        assertTrue(raw.contains("private fun \$validateConstructorProperties()"), raw)
-        assertTrue(Regex("""init \{\s*<this>\.\${'$'}validateConstructorProperties\(\)""").containsMatchIn(raw), raw)
+        assertTrue(raw.contains("private fun validate()"), raw)
+        assertTrue(Regex("""init \{\s*<this>\.validate\(\)""").containsMatchIn(raw), raw)
     }
 
     @Test

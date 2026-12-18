@@ -8,7 +8,7 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrarAdapter
 
 /**
- * The editor's entry point: registers only the FIR extensions (declared `$validate...` members and the
+ * The editor's entry point: registers only the FIR extensions (declared `validate()` members and the
  * constraint compile errors). The editor never runs IR, so the IR extension is not part of this jar.
  */
 @OptIn(ExperimentalCompilerApi::class)

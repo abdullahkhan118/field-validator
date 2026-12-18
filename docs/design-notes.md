@@ -77,8 +77,8 @@ Other notes:
 
 ## Generated members: FIR declares, IR implements (like kotlinx.serialization)
 
-The checks live in private members of the class itself, `$validateConstructorProperties` and
-`$validateBodyProperties`:
+The checks live in private members of the class itself, validate and
+validateBody:
 
 - `ValidationDeclarationGenerator` (a `FirDeclarationGenerationExtension`) declares them on every class with
   constraint annotations, using the plugin key `FieldValidatorKey`. Detection runs before annotations are

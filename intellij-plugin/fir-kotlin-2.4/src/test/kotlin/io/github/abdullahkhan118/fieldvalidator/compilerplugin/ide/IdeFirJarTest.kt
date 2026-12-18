@@ -78,7 +78,7 @@ class IdeFirJarTest {
         // backend (which the editor never runs either).
         val source = imports + """
             class User(@Range(min = 18) val age: Int) {
-                fun peek() = `${'$'}validateConstructorProperties`()
+                fun peek() = validate()
             }
             val stop: Int = "not an int"
         """.trimIndent()
@@ -97,7 +97,7 @@ class IdeFirJarTest {
             dir,
             imports + """
                 class User(@Range(min = 18) val age: Int)
-                fun outside(u: User) = u.`${'$'}validateConstructorProperties`()
+                fun outside(u: User) = u.validate()
             """.trimIndent(),
         )
         assertEquals(ExitCode.COMPILATION_ERROR, result.exitCode, result.messages)

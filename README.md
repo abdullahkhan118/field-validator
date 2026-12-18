@@ -62,10 +62,10 @@ Reflection costs runtime speed and runs too late, after the object already exist
 
 ```kotlin
 class User(val age: Int) {
-    private fun `$validateConstructorProperties`() {
+    private fun validate() {
         checkRange("User", "age", "", this.age, 18, 150)   // throws ValidationException on violation
     }
-    init { this.`$validateConstructorProperties`() }       // right after the constructor properties
+    init { this.validate() }       // right after the constructor properties
 }
 ```
 
@@ -80,9 +80,9 @@ Where each kind of value is checked:
 
 | Value | Checked |
 |---|---|
-| constructor `val` / `var` property | by `$validateConstructorProperties`, called from an `init` placed right after the constructor properties, so invalid values never reach the body initializers |
+| constructor `val` / `var` property | by validate, called from an `init` placed right after the constructor properties, so invalid values never reach the body initializers |
 | plain constructor parameter | first thing in the constructor, before any field is assigned |
-| property declared in the class body | by `$validateBodyProperties`, called from an `init` at the end of the class (the initial value), and by its setter |
+| property declared in the class body | by validateBody, called from an `init` at the end of the class (the initial value), and by its setter |
 | any `var` | at the start of its setter, so later assignments are checked too |
 | fields assigned by secondary constructors | classes without a primary constructor call the check at the end of each constructor; otherwise the setter / init covers them |
 | function and secondary-constructor parameters | on entry |
@@ -114,9 +114,9 @@ The views are valid Kotlin syntax, so IntelliJ highlights them, but they are not
 
 ```kotlin
 class Settings {
-    // [FIR] declared: private fun `$validateBodyProperties`(): Unit
+    // [FIR] declared: private fun validateBody(): Unit
     // [IR]  body:
-    private fun `$validateBodyProperties`() {
+    private fun validateBody() {
         checkRange(className = "Settings", property = "retries", message = "", value = this.retries, min = 1L, max = 10L)
         checkNotBlank(className = "Settings", property = "label", message = "", value = this.label)
     }
@@ -129,7 +129,7 @@ class Settings {
         }
 
     // [IR] appended to the end of constructor(label: String):
-    //     `$validateBodyProperties`()
+    //     validateBody()
 }
 ```
 
@@ -148,7 +148,7 @@ zero-install way to see them.
 ### Failures point at the annotation
 
 The code generated for a constraint is attributed to the annotation's own source line. When a validation fails, the stack
-trace frame (`User.$validateConstructorProperties(User.kt:12)`) is a link IntelliJ makes clickable on its own, and it lands on
+trace frame (`User.validate(User.kt:12)`) is a link IntelliJ makes clickable on its own, and it lands on
 the violated `@Range` line. This needs no plugin or setting. The same line shows in the debugger when you step through a constructor.
 
 ## Guarantees and limitations

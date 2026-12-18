@@ -7,9 +7,9 @@ editor**, because today the generated code exists only inside the compiler.
 
 | What the library adds | In the compiler | In the IntelliJ editor today |
 |---|---|---|
-| Private `$validateConstructorProperties` / `$validateBodyProperties` declarations | FIR (frontend) | Not shown. IntelliJ loads only bundled compiler plugins, so our FIR extension never runs there. |
+| Private validate / validateBody declarations | FIR (frontend) | Not shown. IntelliJ loads only bundled compiler plugins, so our FIR extension never runs there. |
 | Method bodies (the `checkRange(...)` calls) | IR (backend) | Never shown. IntelliJ does not build IR. |
-| `init { this.$validate...() }` blocks | IR | Never shown. |
+| `init { this.validate() }` blocks | IR | Never shown. |
 | Checks inserted into setters (including implicit ones) | IR | Never shown. |
 | Checks at function and secondary-constructor entry | IR | Never shown. |
 | Compile errors (bad regex, wrong type, `min > max`, ...) | FIR | Not shown live: they appear only when Gradle compiles. |
@@ -58,7 +58,7 @@ intellij-plugin    IntelliJ Platform plugin; depends on constraint-model; reads 
 
 **M0. Spike (1-2 days, throwaway).** Answer before committing to the rest:
 1. Does an IDE plugin on the current IntelliJ (2025.3 or newer) load fine against the K2 Kotlin plugin?
-2. Does turning off the registry flag for non-bundled compiler plugins show our FIR-declared `$validate...`
+2. Does turning off the registry flag for non-bundled compiler plugins show our FIR-declared `validate()`
    members in the editor? (Community sources only; untested.) If it works it is a free partial win and the plan
    documents it; it never replaces the plugin because IR content is still invisible.
 3. How does a plugin find the build output reliably in Gradle multi-module projects (module -> compilation ->
@@ -70,10 +70,10 @@ intellij-plugin    IntelliJ Platform plugin; depends on constraint-model; reads 
   that element and jumps to the right member.
 - "Stale" banner when the source is newer than the listing, with a "Build module" button.
 - Acceptance: for the sample `Settings` class the popup shows the rewritten `set(...)` with `checkRange(...)`, the
-  `init`/constructor calls and `$validateBodyProperties`.
+  `init`/constructor calls and validateBody.
 
 **M2. Inline summaries.** Declarative inlay hints (the API JetBrains recommends for new work) or Code Vision above a
-constrained class: `field-validator: 4 checks in $validateConstructorProperties`; per property, a small
+constrained class: `field-validator: 4 checks in validate`; per property, a small
 `checked: Range(18..150)` hint. Each hint is clickable and opens M1's popup at that member.
 
 **M3. Compute from source (approach B).** Same UI, but works without a build: render from the Analysis API using
@@ -85,7 +85,7 @@ property without a field). They reuse `ConstraintSpec.validate`, so messages mat
 planned inspection for **hardcoded literal arguments that violate a constraint**, for example `User(age = 7)`.
 
 **M5. Navigation and tooling.**
-- Console hyperlinks and folding for stack-trace frames named `$validate...` that jump to the annotation (needs P1).
+- Console hyperlinks and folding for stack-trace frames named `validate()` that jump to the annotation (needs P1).
 - Quick fix / action "Generate tests for this class" (the existing roadmap item): boundary and invalid cases per
   constraint.
 - "Find usages of constraints", and a tool window that lists every constrained class in the project.
