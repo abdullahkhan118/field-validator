@@ -74,7 +74,7 @@ import org.jetbrains.kotlin.name.Name
  * Classes without any field-validator annotation are not touched.
  */
 @OptIn(UnsafeDuringIrConstructionAPI::class)
-class ValidatedIrGenerationExtension(dumpDirectory: String? = null) : IrGenerationExtension {
+class ValidatedIrGenerationExtension(dumpDirectory: String? = null, private val collectAll: Boolean = false) : IrGenerationExtension {
 
     private val dumper = dumpDirectory?.let { GeneratedCodeDumper(java.io.File(it)) }
 
@@ -87,13 +87,13 @@ class ValidatedIrGenerationExtension(dumpDirectory: String? = null) : IrGenerati
 
                 override fun visitClass(declaration: IrClass) {
                     declaration.acceptChildrenVoid(this)
-                    ClassProcessor(declaration, file, pluginContext, dumper).process()
+                    ClassProcessor(declaration, file, pluginContext, dumper, collectAll).process()
                 }
 
                 override fun visitFunction(declaration: IrFunction) {
                     // Local functions and classes declared inside the body are visited first.
                     declaration.acceptChildrenVoid(this)
-                    FunctionProcessor(declaration, file, pluginContext, dumper).process()
+                    FunctionProcessor(declaration, file, pluginContext, dumper, collectAll).process()
                 }
             })
         }
@@ -130,11 +130,12 @@ private class ClassProcessor(
     private val file: IrFile,
     private val context: IrPluginContext,
     private val dumper: GeneratedCodeDumper?,
+    collectAll: Boolean,
 ) {
     /** Set when this class got generated code, so it is listed in the dump. */
     private var modified = false
 
-    private val emitter = CheckEmitter(context, file)
+    private val emitter = CheckEmitter(context, file, collectAll)
 
     private val displayName: String =
         generateSequence(irClass) { it.parentClassOrNull }.toList().asReversed().joinToString(".") { it.name.asString() }
@@ -234,7 +235,7 @@ private class ClassProcessor(
             entry.constraints.mapNotNull { checkCall(builder, entry, builder.irGet(parameter), parameter.type, it) }
         }
         val afterSuper = body.statements.indexOfFirst { it is IrDelegatingConstructorCall || it is IrEnumConstructorCall } + 1
-        body.statements.addAll(afterSuper, checks)
+        body.statements.addAll(afterSuper, emitter.group(builder, primary, checks))
         view?.primaryConstructorChecks?.addAll(
             plainParams.flatMap { entry ->
                 val parameter = entry.parameter ?: return@flatMap emptyList()
@@ -258,7 +259,7 @@ private class ClassProcessor(
             checkCall(builder, entry, builder.irGet(valueParameter), valueParameter.type, constraint)
         }
         if (checks.isEmpty()) return
-        body.statements.addAll(0, checks)
+        body.statements.addAll(0, emitter.group(builder, setter, checks))
         view?.setters?.add(
             SetterView(entry.name, valueParameter.type.dumpKotlinLike(), entry.constraints.mapNotNull { render(entry, it, "value", valueParameter.type) }),
         )
@@ -286,7 +287,7 @@ private class ClassProcessor(
         val receiver = function.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
         val builder = DeclarationIrBuilder(context, function.symbol)
         val body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET)
-        body.statements.addAll(fieldChecks(builder, values, receiver))
+        body.statements.addAll(emitter.group(builder, function, fieldChecks(builder, values, receiver)))
         function.body = body
         return function
     }
@@ -344,7 +345,7 @@ private class ClassProcessor(
     private fun callMethod(builder: IrBuilderWithScope, method: IrSimpleFunction, thisReceiver: IrValueParameter): IrExpression =
         builder.irCall(method.symbol).apply { arguments[0] = builder.irGet(thisReceiver) }
 
-    private fun fieldChecks(builder: IrBuilderWithScope, values: List<ParameterConstraints>, thisReceiver: IrValueParameter): List<IrStatement> =
+    private fun fieldChecks(builder: IrBuilderWithScope, values: List<ParameterConstraints>, thisReceiver: IrValueParameter): List<IrExpression> =
         values.flatMap { entry ->
             val field = entry.property?.backingField ?: return@flatMap emptyList()
             entry.constraints.mapNotNull { constraint ->
@@ -375,8 +376,9 @@ private class FunctionProcessor(
     private val file: IrFile,
     private val context: IrPluginContext,
     private val dumper: GeneratedCodeDumper?,
+    collectAll: Boolean,
 ) {
-    private val emitter = CheckEmitter(context, file)
+    private val emitter = CheckEmitter(context, file, collectAll)
 
     fun process() {
         if (function.origin != IrDeclarationOrigin.DEFINED && function.origin != IrDeclarationOrigin.LOCAL_FUNCTION) return
@@ -395,7 +397,7 @@ private class FunctionProcessor(
         } else {
             0
         }
-        body.statements.addAll(index, checks)
+        body.statements.addAll(index, emitter.group(builder, function, checks))
         if (dumper != null) dumper.dump(file, functionView(owner))
     }
 

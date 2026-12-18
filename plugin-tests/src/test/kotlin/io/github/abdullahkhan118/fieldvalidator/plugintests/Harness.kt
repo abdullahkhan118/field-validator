@@ -41,6 +41,7 @@ object Harness {
         withPlugin: Boolean = true,
         dumpDir: java.io.File? = null,
         requireMessages: Boolean = false,
+        collectAll: Boolean = false,
     ): JvmCompilationResult = KotlinCompilation().apply {
         sources = listOf(SourceFile.kotlin("T.kt", PRELUDE + source))
         inheritClassPath = true
@@ -48,6 +49,7 @@ object Harness {
         val options = buildList {
             if (dumpDir != null) add(PluginOption(PLUGIN_ID, "dumpDir", dumpDir.absolutePath))
             if (requireMessages) add(PluginOption(PLUGIN_ID, "requireMessages", "true"))
+            if (collectAll) add(PluginOption(PLUGIN_ID, "collectAllViolations", "true"))
         }
         if (options.isNotEmpty()) {
             commandLineProcessors = listOf(ValidatedCommandLineProcessor())

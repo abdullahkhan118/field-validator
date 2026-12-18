@@ -7,7 +7,18 @@ import org.jetbrains.kotlin.ir.builders.irCall
 import org.jetbrains.kotlin.ir.builders.irInt
 import org.jetbrains.kotlin.ir.builders.irLong
 import org.jetbrains.kotlin.ir.builders.irString
+import org.jetbrains.kotlin.ir.IrStatement
+import org.jetbrains.kotlin.ir.builders.declarations.buildVariable
+import org.jetbrains.kotlin.ir.builders.irGet
+import org.jetbrains.kotlin.ir.builders.irTry
+import org.jetbrains.kotlin.ir.declarations.IrConstructor
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
+import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrFile
+import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
+import org.jetbrains.kotlin.ir.types.defaultType
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.ir.declarations.IrValueParameter
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrConstImpl
@@ -28,9 +39,49 @@ import org.jetbrains.kotlin.name.Name
  * the value (a field, a parameter) and where the failure should be attributed.
  */
 @OptIn(UnsafeDuringIrConstructionAPI::class)
-internal class CheckEmitter(private val context: IrPluginContext, file: IrFile) {
+internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, private val collectAll: Boolean = false) {
     private val finder = context.finderForSource(file)
     private val builtIns = context.irBuiltIns
+
+    /**
+     * The statements to insert for [checks] of one object or call. Fail-fast (default): the checks themselves, the
+     * first violation throws. `collectAllViolations`: every check runs and the violations are thrown together:
+     *
+     * ```kotlin
+     * val collector = ViolationCollector()
+     * try { checkRange(...) } catch (e: ValidationException) { collector.add(e) }
+     * ...
+     * collector.throwIfAny()
+     * ```
+     */
+    fun group(builder: IrBuilderWithScope, parent: IrDeclarationParent, checks: List<IrExpression>): List<IrStatement> {
+        if (!collectAll || checks.isEmpty()) return checks
+        val collectorClass = finder.findClass(ClassId(FqName(RUNTIME_PACKAGE), Name.identifier("ViolationCollector")))
+            ?: error("field-validator: runtime class ViolationCollector not found; is the runtime on the classpath?")
+        val exceptionClass = finder.findClass(ClassId(FqName(RUNTIME_PACKAGE), Name.identifier("ValidationException")))
+            ?: error("field-validator: runtime class ValidationException not found")
+        val add = collectorClass.owner.declarations.filterIsInstance<IrSimpleFunction>().single { it.name.asString() == "add" }
+        val throwIfAny = collectorClass.owner.declarations.filterIsInstance<IrSimpleFunction>().single { it.name.asString() == "throwIfAny" }
+        val constructor = collectorClass.owner.declarations.filterIsInstance<IrConstructor>().single()
+
+        val collector = buildVariable(
+            parent, builder.startOffset, builder.endOffset, IrDeclarationOrigin.DEFINED,
+            Name.identifier("\$collector"), collectorClass.defaultType,
+        ).apply { initializer = builder.irCall(constructor.symbol) }
+        val guarded = checks.map { check ->
+            val caught = buildVariable(
+                parent, check.startOffset, check.endOffset, IrDeclarationOrigin.CATCH_PARAMETER,
+                Name.identifier("e"), exceptionClass.defaultType,
+            )
+            val record = builder.irCall(add.symbol).apply {
+                arguments[0] = builder.irGet(collector)
+                arguments[1] = builder.irGet(caught)
+            }
+            builder.irTry(builtIns.unitType, check, listOf(IrCatchImpl(check.startOffset, check.endOffset, caught, record)), null)
+        }
+        val finish = builder.irCall(throwIfAny.symbol).apply { arguments[0] = builder.irGet(collector) }
+        return listOf(collector) + guarded + finish
+    }
 
     /**
      * @param className the owner shown in messages, e.g. `User` or `User.rename`

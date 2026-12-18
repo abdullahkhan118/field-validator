@@ -18,8 +18,16 @@ abstract class FieldValidatorExtension {
      */
     abstract val requireMessages: Property<Boolean>
 
+    /**
+     * Run every check of an object (or function call, or assignment) and throw one `ValidationException` holding all
+     * violations, instead of stopping at the first. Useful for forms and APIs that report every problem at once.
+     * Default: the `fieldvalidator.collectAllViolations` Gradle property, else `false` (fail-fast).
+     */
+    abstract val collectAllViolations: Property<Boolean>
+
     companion object {
         const val NAME = "fieldValidator"
         const val REQUIRE_MESSAGES_PROPERTY = "fieldvalidator.requireMessages"
+        const val COLLECT_ALL_PROPERTY = "fieldvalidator.collectAllViolations"
     }
 }

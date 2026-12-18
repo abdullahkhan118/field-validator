@@ -47,7 +47,9 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
         // we only need the one. `configuration` would carry any -P plugin:...=... options a
         // consumer passed in; we don't accept any today (see FieldValidatorGradlePlugin's
         // applyToCompilation, which always returns an empty option list).
-        IrGenerationExtension.registerExtension(ValidatedIrGenerationExtension(configuration.get(DUMP_DIR_KEY)))
+        IrGenerationExtension.registerExtension(
+            ValidatedIrGenerationExtension(configuration.get(DUMP_DIR_KEY), collectAll = configuration.get(COLLECT_ALL_KEY) ?: false),
+        )
         // Same idea, for the FIR side: registers our checkers extension so the frontend
         // actually consults it while type-checking every file in the compilation.
         FirExtensionRegistrarAdapter.registerExtension(

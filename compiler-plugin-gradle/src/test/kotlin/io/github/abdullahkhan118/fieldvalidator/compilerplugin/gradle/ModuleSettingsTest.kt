@@ -11,7 +11,7 @@ import java.io.File
  * `requireMessages` can be set for all modules (root property), for one module (its own property) or in one
  * module's `fieldValidator { }` block, which always wins.
  */
-class RequireMessagesSettingTest {
+class ModuleSettingsTest {
 
     @TempDir
     lateinit var dir: File
@@ -56,5 +56,14 @@ class RequireMessagesSettingTest {
         internal.extensions.getByType(FieldValidatorExtension::class.java).requireMessages.set(false)
         assertEquals(true, api.requireMessages)
         assertEquals(false, internal.requireMessages)
+    }
+
+    @Test
+    fun `collectAllViolations follows the same rules`() {
+        val (api, internal) = build()
+        assertEquals(false, api.extensions.getByType(FieldValidatorExtension::class.java).collectAllViolations.get())
+        api.extensions.extraProperties.set(FieldValidatorExtension.COLLECT_ALL_PROPERTY, "true")
+        assertEquals(true, api.extensions.getByType(FieldValidatorExtension::class.java).collectAllViolations.get())
+        assertEquals(false, internal.extensions.getByType(FieldValidatorExtension::class.java).collectAllViolations.get())
     }
 }

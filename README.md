@@ -275,6 +275,26 @@ Notes:
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
 
+### Reporting every violation at once (optional, per module)
+
+Checks are fail-fast by default: the first violation throws. For forms and APIs that should report every problem,
+turn on `collectAllViolations`: every check of the object (or function call, or assignment) runs, and one
+`ValidationException` carries all violations.
+
+```kotlin
+// fieldvalidator.collectAllViolations=true in gradle.properties, or fieldValidator { collectAllViolations.set(true) }
+try {
+    User(age = 5, email = "nope", name = "A")
+} catch (e: ValidationException) {
+    e.result.errors   // [User.age: must be at least 18, User.email: must be a valid email address, User.name: ...]
+}
+```
+
+It is set like `requireMessages` below: the root `gradle.properties` for all modules, a module's own
+`gradle.properties` for one, or the module's `fieldValidator { }` block, which wins. Properties declared in the class
+body are checked after construction, so they are reported together in a second step if the constructor properties
+are valid.
+
 ### Requiring messages (optional, per module)
 
 Messages are optional: the default text is precise and names the class and property. A team that wants every
@@ -427,25 +447,23 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 5. **Cross-field rules** such as `start <= end`, via a class-level annotation or a user `@Check` function that the
    generated `validate()` calls.
 6. **Custom constraints** defined by users (an annotation plus a check function) without changing the library.
-7. **Collect-all-violations mode**: a generated `validateAll(): ValidationResult` that reports every error (forms,
-   APIs), next to the fail-fast constructor checks.
-8. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
+7. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
    guarantee.
 
 **Tooling**
 
-9. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
+8. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
     `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
     [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
-10. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
-11. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+9. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
+10. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-12. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-13. **Java callers**: document and test that Java code goes through the same checked constructors.
-14. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+11. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+12. **Java callers**: document and test that Java code goes through the same checked constructors.
+13. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
