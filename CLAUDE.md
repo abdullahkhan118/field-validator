@@ -40,6 +40,10 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
 - The Gradle plugin refers to `compiler-plugin` / `annotations` / `runtime` by Maven coordinates;
   `includeBuild("compiler-plugin")` and the `dependencySubstitution` in `sample/build.gradle.kts`
   map them to local sources. A new consumer project inside this repo needs the same substitution.
+- The Gradle plugin also registers `fieldValidatorRequireIntellijPlugin` under `prepareKotlinIdeaImport` (run by
+  IntelliJ's Gradle sync) to add the IntelliJ plugin to `.idea/externalDependencies.xml`; property
+  `fieldvalidator.intellijRequiredPlugin=false` turns it off. The plugin id lives in BuildConfig (INTELLIJ_PLUGIN_ID)
+  and must match `intellij-plugin/build.gradle.kts`.
 - Compiler plugins are version-locked: the Gradle plugin fails the build if the consumer's Kotlin
   major.minor differs from `libs.versions.kotlin`. When bumping Kotlin, re-port the compiler APIs
   (FIR diagnostics, IR builders change between releases) and use a matching kctfork version.

@@ -14,7 +14,12 @@ dependencies {
     // Only the types needed to describe "add this compiler plugin to kotlinc's classpath".
     // This module does NOT depend on :compiler-plugin, it only needs its Maven coordinates.
     compileOnly(libs.kotlin.gradle.plugin.api)
+
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+tasks.test { useJUnitPlatform() }
 
 kotlin {
     jvmToolchain(21)
@@ -32,6 +37,8 @@ buildConfig {
     buildConfigField("KOTLIN_VERSION", libs.versions.kotlin.get())
     buildConfigField("ANNOTATIONS_ARTIFACT", "annotations")
     buildConfigField("RUNTIME_ARTIFACT", "runtime")
+    // Must match the id in intellij-plugin/build.gradle.kts and its plugin.xml.
+    buildConfigField("INTELLIJ_PLUGIN_ID", "io.github.abdullahkhan118.fieldvalidator.intellij")
 }
 
 // Published to the Gradle Plugin Portal (not Maven Central) so consumers need no extra repository.

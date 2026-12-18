@@ -28,6 +28,7 @@ import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     override fun apply(target: Project) {
+        requireIntellijPlugin(target)
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             verifyKotlinVersion(target)
             target.dependencies.add("implementation", "${BuildConfig.GROUP}:${BuildConfig.ANNOTATIONS_ARTIFACT}:${BuildConfig.VERSION}")
@@ -43,6 +44,28 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 }
             }
         }
+    }
+
+    /**
+     * Lists the field-validator IntelliJ plugin as a required plugin of the IntelliJ project, so IntelliJ offers to
+     * install it. The task runs during IntelliJ's Gradle sync: it hangs below `prepareKotlinIdeaImport`, the umbrella
+     * task IntelliJ runs before importing (registered here if the Kotlin Gradle plugin has not done so, exactly the
+     * way it does itself). Turn it off with `fieldvalidator.intellijRequiredPlugin=false`.
+     */
+    private fun requireIntellijPlugin(project: Project) {
+        // The umbrella always exists, whatever the setting, so the set of tasks does not depend on it.
+        val umbrella = if (IDEA_IMPORT_TASK in project.tasks.names) {
+            project.tasks.named(IDEA_IMPORT_TASK)
+        } else {
+            project.tasks.register(IDEA_IMPORT_TASK) { it.description = "Umbrella for all tasks required to run before IDEA/Gradle import" }
+        }
+        val enabled = project.providers.gradleProperty(RequireIntellijPluginTask.PROPERTY).map { it.toBoolean() }.orElse(true)
+        if (!enabled.get()) return
+        val require = project.tasks.register("fieldValidatorRequireIntellijPlugin", RequireIntellijPluginTask::class.java) { task ->
+            task.pluginId.set(BuildConfig.INTELLIJ_PLUGIN_ID)
+            task.ideaDirectory.set(project.rootProject.layout.projectDirectory.dir(".idea"))
+        }
+        umbrella.configure { it.dependsOn(require) }
     }
 
     /** Every compilation (main and test alike) gets the plugin. */
@@ -110,6 +133,9 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
     private companion object {
         /** Gradle property that turns the generated-code listing off when set to `false`. */
         const val DUMP_PROPERTY = "fieldvalidator.dumpGeneratedCode"
+
+        /** The Kotlin Gradle plugin's task that IntelliJ runs before a Gradle import. */
+        const val IDEA_IMPORT_TASK = "prepareKotlinIdeaImport"
     }
 
     private fun majorMinor(version: String): String = version.split('.').take(2).joinToString(".")

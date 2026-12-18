@@ -204,6 +204,26 @@ plugins {
 The plugin adds `annotations` and `runtime` to `implementation` and the compiler plugin to kotlinc.
 The jars are also attached to each [GitHub Release](https://github.com/abdullahkhan118/field-validator/releases).
 
+### IntelliJ plugin (suggested automatically)
+
+The **field-validator IntelliJ plugin** puts a gutter icon on every constrained class and function. Clicking it, or
+**Code | Show Generated Code (field-validator)**, opens the generated code described in
+[Seeing the generated code](#seeing-the-generated-code).
+
+You do not have to look for it: when IntelliJ syncs a project that applies the field-validator Gradle plugin, the Gradle
+plugin lists the IntelliJ plugin under the project's **Required Plugins** (`.idea/externalDependencies.xml`). IntelliJ then
+shows a notification offering to install it with one click. Only that one entry is added to the file, and an existing
+file in an unknown format is never overwritten. Turn this off with:
+
+```properties
+# gradle.properties
+fieldvalidator.intellijRequiredPlugin=false
+```
+
+Until the plugin is on JetBrains Marketplace, install it from disk: build it with
+`./gradlew -p intellij-plugin buildPlugin`, then use Settings | Plugins | gear icon | Install Plugin from Disk with
+`intellij-plugin/build/distributions/intellij-plugin-<version>.zip` (IntelliJ IDEA 2025.3 or newer).
+
 ## Constraint reference
 
 One flat package: `io.github.abdullahkhan118.fieldvalidator.annotations`. Put a constraint on a
