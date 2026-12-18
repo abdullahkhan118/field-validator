@@ -56,6 +56,10 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
     reads the backing fields and calls `runtime` check functions. Works for private properties,
     `copy()`, secondary constructors, value classes.
   - Plain parameters: checks inserted right after the delegating super call in the primary ctor.
+  - `var` property parameters: checks also inserted at the start of the setter (`insertIntoSetter`); the
+    setter's origin is changed to DEFINED so the JVM backend keeps calling it instead of writing the field.
+  - `FunctionProcessor`: parameters of functions / secondary constructors are checked on entry (origin
+    DEFINED or LOCAL_FUNCTION only, so generated `copy()` etc. are skipped). `CheckEmitter` builds the calls.
   - kotlinx.serialization's synthetic decoding constructor: if it already exists when we run,
     the same checks are appended; if we run first, serialization copies our init block. Both
     plugin orders are tested (`SerializationTest`).

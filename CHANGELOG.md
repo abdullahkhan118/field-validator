@@ -13,5 +13,7 @@ carries generated notes: see the [Releases page](https://github.com/abdullahkhan
   constraint on an unsupported declaration.
 - Gradle plugin `io.github.abdullahkhan118.fieldvalidator` that adds the runtime artifacts and
   refuses to apply on a mismatching Kotlin version.
+- Jakarta-style constraint set (numbers, text, size, boolean, e-mail, date/time) with one flat annotation package.
+- Constraints on function and secondary-constructor parameters (checked on entry) and on `var` setters.
 - Published to GitHub Packages and as GitHub Release assets.
 - Replaced the earlier KSP processor; the processor and KotlinPoet are gone.

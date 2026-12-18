@@ -83,7 +83,6 @@ and value classes only run `init` blocks).
   Gson and other deserializers that skip constructors.
 - `null` passes every constraint (constraints describe the value when there is one).
 - Fail-fast: the first violated constraint throws, in parameter then annotation order.
-- Checked at construction only: a later assignment to a `var` is not intercepted.
 - Constraints go on constructor and function parameters; properties declared in the class body are a compile error.
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
@@ -170,6 +169,21 @@ Notes:
 ```kotlin
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
+
+### Setters: a `var` can never hold an invalid value
+
+A constraint on a `var` constructor property is also checked on **every later assignment**, inside or outside the
+class (`a.age = 500`, `age += 1`, a private `var` changed by a method). A rejected assignment throws and leaves
+the old value untouched.
+
+```kotlin
+class Account(@Range(min = 0) var balanceCents: Long) {
+    fun withdraw(@Positive cents: Long) { balanceCents -= cents }   // overdrawing throws, the balance is unchanged
+}
+```
+
+JSON decoding and `copy()` go through the constructor, so they are covered as before. Only Java reflection or
+`Unsafe` can bypass it.
 
 ### Function parameters
 

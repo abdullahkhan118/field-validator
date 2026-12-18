@@ -62,4 +62,14 @@ class ShowcaseTest {
         assertEquals("price", field { total(listOf(1.0, -2.0)) })
         assertEquals(3.0, total(listOf(1.0, 2.0)))
     }
+
+    @Test
+    fun `a constrained var rejects invalid assignments and keeps its value`() {
+        val account = Account(100)
+        assertEquals("balanceCents", field { account.withdraw(500) })
+        assertEquals("balanceCents", field { account.balanceCents = -1 })
+        assertEquals(100, account.balanceCents)
+        account.balanceCents = 40
+        assertEquals(40, account.balanceCents)
+    }
 }

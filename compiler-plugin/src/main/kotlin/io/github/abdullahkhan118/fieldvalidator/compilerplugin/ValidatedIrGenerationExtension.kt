@@ -124,6 +124,7 @@ private class ClassProcessor(
 
         if (plainParams.isNotEmpty()) insertIntoPrimaryConstructor(primary, plainParams)
         if (propertyParams.isNotEmpty()) {
+            propertyParams.forEach { insertIntoSetter(it) }
             insertInitBlock(propertyParams, thisReceiver)
             irClass.declarations.filterIsInstance<IrConstructor>()
                 .filter { it.isSerializationConstructor() }
@@ -159,6 +160,27 @@ private class ClassProcessor(
         }
         val afterSuper = body.statements.indexOfFirst { it is IrDelegatingConstructorCall || it is IrEnumConstructorCall } + 1
         body.statements.addAll(afterSuper, checks)
+    }
+
+    /**
+     * A `var` declared by a constructor parameter: check every later assignment too, at the start of its
+     * setter, so the stored value can never become invalid.
+     */
+    private fun insertIntoSetter(entry: ParameterConstraints) {
+        val property = entry.property ?: return
+        if (!property.isVar) return
+        val setter = property.setter ?: return
+        val body = setter.body as? IrBlockBody ?: return
+        val valueParameter = setter.parameters.lastOrNull { it.kind == IrParameterKind.Regular } ?: return
+        val builder = DeclarationIrBuilder(context, setter.symbol)
+        val checks = entry.constraints.mapNotNull { constraint ->
+            checkCall(builder, entry, builder.irGet(valueParameter), valueParameter.type, constraint)
+        }
+        if (checks.isEmpty()) return
+        body.statements.addAll(0, checks)
+        // The JVM backend replaces calls to *default* accessors with direct field access (also inside the
+        // declaring class), which would skip our check. A setter that is no longer "default" is kept.
+        setter.origin = IrDeclarationOrigin.DEFINED
     }
 
     private fun insertInitBlock(propertyParams: List<ParameterConstraints>, thisReceiver: IrValueParameter) {

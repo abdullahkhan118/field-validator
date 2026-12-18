@@ -54,6 +54,7 @@ fun transfer(
     @DecimalRange(min = 0.0, minInclusive = false) amount: Double,
 ): String = "moved $amount from $from to $to"
 
+/** A constrained `var` is checked on every assignment, including `balanceCents -= cents` below. */
 class Account(@Range(min = 0) var balanceCents: Long) {
     fun withdraw(@Positive cents: Long): Long {
         balanceCents -= cents

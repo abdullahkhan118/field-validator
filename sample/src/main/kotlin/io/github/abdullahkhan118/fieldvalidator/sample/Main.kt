@@ -41,6 +41,9 @@ fun main() {
     println("withdraw:     " + account.withdraw(300))
     attempt("withdraw -5:  ") { account.withdraw(-5) }
     attempt("local fun:    ") { total(listOf(1.0, -2.0)) }
+    attempt("overdraw:     ") { account.withdraw(5_000) }
+    attempt("set balance:  ") { account.balanceCents = -1 }
+    println("balance:      " + account.balanceCents + " (unchanged by the rejected assignments)")
 }
 
 private fun attempt(label: String, block: () -> Any) {

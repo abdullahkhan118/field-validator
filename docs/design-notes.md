@@ -68,7 +68,9 @@ parameters' fields are assigned but before the constructor returns, so no caller
 the invalid instance. Plain parameters are still checked before any field is assigned.
 
 Other notes:
-- Constraints are checked at construction only. Later `var` assignments are not intercepted
-  (documented limitation for v0.1.0).
+- Superseded by the setter phase: a constrained `var` constructor property is also checked on every
+  assignment (the check is inserted at the start of its setter, and the setter is marked non-default so the
+  JVM backend does not replace in-class assignments with direct field writes).
+- Function and secondary-constructor parameters are checked on entry by a separate `FunctionProcessor`.
 - Superclass checks run before subclass checks because the superclass constructor completes
   first.
