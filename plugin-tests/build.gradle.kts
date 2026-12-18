@@ -11,6 +11,8 @@ dependencies {
     testImplementation(project(":runtime"))
     testImplementation(libs.kctfork.core)
     testImplementation(libs.kotlin.compiler.embeddable)
+    testImplementation(libs.kotlin.serialization.compiler.plugin)
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
