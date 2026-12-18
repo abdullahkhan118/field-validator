@@ -15,7 +15,7 @@ package io.github.abdullahkhan118.fieldvalidator.annotations
  */
 
 /**
- * The annotated integer (`Byte`, `Short`, `Int` or `Long`) must be in `[min, max]`, both inclusive.
+ * The annotated integer (`Byte`, `Short`, `Int`, `Long` or `java.math.BigInteger`) must be in `[min, max]`, both inclusive.
  * An omitted bound is unbounded, so `@Range(min = 1)` means "at least 1". For `Float` / `Double` use
  * [DecimalRange].
  *
@@ -30,7 +30,8 @@ package io.github.abdullahkhan118.fieldvalidator.annotations
 annotation class Range(val min: Long = Long.MIN_VALUE, val max: Long = Long.MAX_VALUE, val message: String = "")
 
 /**
- * The annotated `Float` or `Double` must be between [min] and [max]. Bounds are inclusive unless
+ * The annotated `Float`, `Double` or `java.math.BigDecimal` must be between [min] and [max]. A `BigDecimal` is
+ * compared exactly with the bound's decimal text (`0.1` means 0.1, not the nearest double). Bounds are inclusive unless
  * [minInclusive] / [maxInclusive] is `false`. An omitted bound is unbounded. `NaN` never passes.
  *
  * `min > max` is a compile error.
@@ -47,7 +48,7 @@ annotation class DecimalRange(
     val message: String = "",
 )
 
-/** The annotated number (any of the six numeric types) must be greater than zero. */
+/** The annotated number (any of the six numeric types, `BigInteger` or `BigDecimal`) must be greater than zero. */
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Positive(val message: String = "")
@@ -71,3 +72,17 @@ annotation class NegativeOrZero(val message: String = "")
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.SOURCE)
 annotation class NonZero(val message: String = "")
+
+/**
+ * The annotated number has at most [integer] digits before the decimal point and at most [fraction] after it, like
+ * Jakarta's `@Digits`: `@Digits(integer = 6, fraction = 2)` fits an amount up to 999999.99. Trailing zeros of a
+ * `BigDecimal` do not count (`1.50` has one fraction digit). Applies to `Byte`, `Short`, `Int`, `Long`, `BigInteger`
+ * and `BigDecimal`.
+ *
+ * Negative values are a compile error.
+ *
+ * @property message replaces the default text (`must have at most 6 integer and 2 fraction digits`)
+ */
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Retention(AnnotationRetention.SOURCE)
+annotation class Digits(val integer: Int, val fraction: Int = 0, val message: String = "")

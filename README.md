@@ -240,14 +240,15 @@ Each annotation takes an optional `message` that replaces the default text.
 
 | Annotation | Applies to | Passes when | Default message |
 |---|---|---|---|
-| `@Range(min, max)` | `Byte`, `Short`, `Int`, `Long` | `min <= value <= max`; an omitted bound is unbounded | `must be in 18..150`, `must be at least 18`, `must be at most 150` |
-| `@DecimalRange(min, max, minInclusive, maxInclusive)` | `Float`, `Double` | between the bounds; `NaN` fails | `must be in (0.0, 1.5]` |
-| `@Positive` / `@PositiveOrZero` | any number | `> 0` / `>= 0` | `must be positive` |
+| `@Range(min, max)` | `Byte`, `Short`, `Int`, `Long`, `BigInteger` | `min <= value <= max`; an omitted bound is unbounded | `must be in 18..150`, `must be at least 18`, `must be at most 150` |
+| `@DecimalRange(min, max, minInclusive, maxInclusive)` | `Float`, `Double`, `BigDecimal` | between the bounds; `NaN` fails; a `BigDecimal` is compared exactly with the bound's decimal text | `must be in (0.0, 1.5]` |
+| `@Positive` / `@PositiveOrZero` | any number, including `BigInteger` / `BigDecimal` | `> 0` / `>= 0` | `must be positive` |
 | `@Negative` / `@NegativeOrZero` | any number | `< 0` / `<= 0` | `must be negative` |
 | `@NonZero` | any number | `!= 0` | `must not be zero` |
 | `@OneOf(strings = [...])` | `String` | value is listed (case sensitive) | `must be one of [ADMIN, USER]` |
-| `@OneOf(integers = [...])` | `Byte`, `Short`, `Int`, `Long` | value is listed | `must be one of [1, 2, 3]` |
-| `@OneOf(decimals = [...])` | `Float`, `Double` | value is listed | `must be one of [0.1, 0.5]` |
+| `@OneOf(integers = [...])` | `Byte`, `Short`, `Int`, `Long`, `BigInteger` | value is listed | `must be one of [1, 2, 3]` |
+| `@OneOf(decimals = [...])` | `Float`, `Double`, `BigDecimal` | value is listed (`BigDecimal`: numerically, `1.50` = `1.5`) | `must be one of [0.1, 0.5]` |
+| `@Digits(integer, fraction)` | `Byte`, `Short`, `Int`, `Long`, `BigInteger`, `BigDecimal` | at most `integer` digits before and `fraction` after the point (trailing zeros ignored) | `must have at most 6 integer and 2 fraction digits` |
 | `@Pattern(regex, ignoreCase)` | `String` | the **whole** string matches | `does not match pattern '[a-z]+'` |
 | `@NotBlank` | `String` (non-null) | has a non-whitespace character | `must not be blank` |
 | `@Email` | `String` | looks like `local@domain.tld` | `must be a valid email address` |
@@ -428,24 +429,23 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 6. **Custom constraints** defined by users (an annotation plus a check function) without changing the library.
 7. **Collect-all-violations mode**: a generated `validateAll(): ValidationResult` that reports every error (forms,
    APIs), next to the fail-fast constructor checks.
-8. **`BigDecimal` / `BigInteger`** support for `@Range`, `@DecimalRange` and `@Digits`.
-9. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
+8. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
    guarantee.
 
 **Tooling**
 
-10. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
+9. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
     `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
     [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
-11. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
-12. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+10. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
+11. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-13. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-14. **Java callers**: document and test that Java code goes through the same checked constructors.
-15. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+12. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+13. **Java callers**: document and test that Java code goes through the same checked constructors.
+14. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 

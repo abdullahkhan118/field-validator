@@ -68,6 +68,6 @@ class RequireMessagesTest {
     @Test
     fun `other errors are still reported first`() {
         val errors = errors("class A(@Range(min = 1) val s: String)")
-        assertTrue(errors.single().contains("@Range applies to Byte, Short, Int or Long"), errors.joinToString("\n"))
+        assertTrue(errors.single().contains("@Range applies to Byte, Short, Int, Long or BigInteger"), errors.joinToString("\n"))
     }
 }

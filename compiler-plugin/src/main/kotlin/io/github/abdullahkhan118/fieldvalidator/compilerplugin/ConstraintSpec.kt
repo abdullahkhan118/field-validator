@@ -18,8 +18,8 @@ internal class TypeFacts(
 
 private infix fun String?.isIn(set: Set<String>): Boolean = this != null && this in set
 
-private val INTEGRAL_TYPES = setOf("kotlin.Byte", "kotlin.Short", "kotlin.Int", "kotlin.Long")
-private val DECIMAL_TYPES = setOf("kotlin.Float", "kotlin.Double")
+private val INTEGRAL_TYPES = setOf("kotlin.Byte", "kotlin.Short", "kotlin.Int", "kotlin.Long", "java.math.BigInteger")
+private val DECIMAL_TYPES = setOf("kotlin.Float", "kotlin.Double", "java.math.BigDecimal")
 private val ARRAY_TYPES = setOf(
     "kotlin.Array", "kotlin.BooleanArray", "kotlin.ByteArray", "kotlin.CharArray", "kotlin.ShortArray",
     "kotlin.IntArray", "kotlin.LongArray", "kotlin.FloatArray", "kotlin.DoubleArray",
@@ -31,14 +31,17 @@ private val TEMPORAL_TYPES = setOf(
 
 /** The kinds of type a constraint can be placed on. */
 internal enum class TypeCategory(val description: String) {
-    INTEGRAL("Byte, Short, Int or Long") {
+    INTEGRAL("Byte, Short, Int, Long or BigInteger") {
         override fun accepts(t: TypeFacts) = t.fqName isIn INTEGRAL_TYPES
     },
-    DECIMAL("Float or Double") {
+    DECIMAL("Float, Double or BigDecimal") {
         override fun accepts(t: TypeFacts) = t.fqName isIn DECIMAL_TYPES
     },
-    NUMBER("a number (Byte, Short, Int, Long, Float or Double)") {
+    NUMBER("a number (Byte, Short, Int, Long, Float, Double, BigInteger or BigDecimal)") {
         override fun accepts(t: TypeFacts) = t.fqName isIn INTEGRAL_TYPES || t.fqName isIn DECIMAL_TYPES
+    },
+    DIGITS("Byte, Short, Int, Long, BigInteger or BigDecimal") {
+        override fun accepts(t: TypeFacts) = t.fqName isIn INTEGRAL_TYPES || t.fqName == "java.math.BigDecimal"
     },
     TEXT("String or CharSequence") {
         override fun accepts(t: TypeFacts) = t.isText
@@ -219,6 +222,19 @@ internal object ConstraintSpecs {
             "FixedSize", TypeCategory.SIZED, "checkSize",
             validate = { if (it.int("value", 0) < 0) "@FixedSize value (${it.int("value", 0)}) must not be negative." else null },
             extras = { listOf(Arg.Int(it.int("value", 0)), Arg.Int(it.int("value", 0))) },
+        ),
+        ConstraintSpec(
+            "Digits", TypeCategory.DIGITS, "checkDigits",
+            validate = {
+                val integer = it.int("integer", 0)
+                val fraction = it.int("fraction", 0)
+                when {
+                    integer < 0 -> "@Digits integer ($integer) must not be negative."
+                    fraction < 0 -> "@Digits fraction ($fraction) must not be negative."
+                    else -> null
+                }
+            },
+            extras = { listOf(Arg.Int(it.int("integer", 0)), Arg.Int(it.int("fraction", 0))) },
         ),
         ConstraintSpec("AssertTrue", TypeCategory.BOOLEAN, "checkAssertTrue"),
         ConstraintSpec("AssertFalse", TypeCategory.BOOLEAN, "checkAssertFalse"),

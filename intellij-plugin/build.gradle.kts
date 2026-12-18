@@ -74,4 +74,6 @@ tasks.named<Zip>("buildPlugin") { archiveFileName.set("field-validator-intellij-
 tasks.test {
     // The Kotlin plugin only runs in K2 mode on the supported IDEs.
     systemProperty("idea.kotlin.plugin.use.k2", "true")
+    // Lets a test compare the plugin's list of constraint annotations with the annotations module.
+    systemProperty("fieldvalidator.annotationsDir", rootDir.resolve("../annotations/src/main/kotlin").absolutePath)
 }

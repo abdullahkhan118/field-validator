@@ -29,7 +29,7 @@ class FirErrorsTest {
     fun `numeric annotation on a String is an error at the annotation`() {
         assertErrorAt(
             "class A(\n    @Range(min = 1) val s: String,\n)",
-            line = 2, column = 5, text = "@Range applies to Byte, Short, Int or Long",
+            line = 2, column = 5, text = "@Range applies to Byte, Short, Int, Long or BigInteger",
         )
     }
 
@@ -45,7 +45,7 @@ class FirErrorsTest {
     fun `mismatch is also detected on property and field use-site targets`() {
         assertErrorAt(
             "class A(\n    @property:DecimalRange(min = 1.0) val n: Int,\n)",
-            line = 2, column = 5, text = "@DecimalRange applies to Float or Double",
+            line = 2, column = 5, text = "@DecimalRange applies to Float, Double or BigDecimal",
         )
         assertErrorAt(
             "class A(\n    @field:Positive val s: String,\n)",
@@ -62,9 +62,9 @@ class FirErrorsTest {
 
     @Test
     fun `OneOf needs exactly one parameter that matches the property type`() {
-        assertErrorAt("class A(\n    @OneOf(integers = [1, 2]) val s: String,\n)", line = 2, column = 5, text = "@OneOf(integers) applies to Byte, Short, Int or Long")
+        assertErrorAt("class A(\n    @OneOf(integers = [1, 2]) val s: String,\n)", line = 2, column = 5, text = "@OneOf(integers) applies to Byte, Short, Int, Long or BigInteger")
         assertErrorAt("class A(\n    @OneOf(strings = [\"a\"]) val n: Int,\n)", line = 2, column = 5, text = "@OneOf(strings) applies to String or CharSequence")
-        assertErrorAt("class A(\n    @OneOf(decimals = [1.5]) val n: Int,\n)", line = 2, column = 5, text = "@OneOf(decimals) applies to Float or Double")
+        assertErrorAt("class A(\n    @OneOf(decimals = [1.5]) val n: Int,\n)", line = 2, column = 5, text = "@OneOf(decimals) applies to Float, Double or BigDecimal")
         assertErrorAt("class A(\n    @OneOf val s: String,\n)", line = 2, column = 5, text = "@OneOf needs exactly one of strings, integers or decimals")
         assertErrorAt("class A(\n    @OneOf(strings = [\"a\"], integers = [1]) val s: String,\n)", line = 2, column = 5, text = "needs exactly one of")
     }

@@ -1,5 +1,7 @@
 package io.github.abdullahkhan118.fieldvalidator.runtime
 
+import java.math.BigDecimal
+import java.math.BigInteger
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -255,6 +257,22 @@ fun checkOneOfIntegers(className: String, property: String, message: String, val
     if (value != null) checkOneOfIntegers(className, property, message, value, *allowed)
 }
 
+// Reference types (BigInteger, BigDecimal) have one nullable overload: a non-null one would clash on the JVM.
+
+/** Checks that [value] is in `[min, max]`; `null` passes. */
+fun checkRange(className: String, property: String, message: String, value: BigInteger?, min: Long, max: Long) {
+    if (value != null && (value < BigInteger.valueOf(min) || value > BigInteger.valueOf(max))) {
+        fail(className, property, message.ifEmpty { rangeMessage(min, max) })
+    }
+}
+
+/** Checks that [value] is one of [allowed]; `null` passes. */
+fun checkOneOfIntegers(className: String, property: String, message: String, value: BigInteger?, vararg allowed: Long) {
+    if (value != null && allowed.none { BigInteger.valueOf(it) == value }) {
+        fail(className, property, message.ifEmpty { "must be one of ${allowed.joinToString(prefix = "[", postfix = "]")}" })
+    }
+}
+
 // ---------------------------------------------------------------- decimals
 
 /** Checks that [value] is between [min] and [max] (each inclusive unless said otherwise). `NaN` fails. */
@@ -325,6 +343,29 @@ fun checkOneOfDecimals(className: String, property: String, message: String, val
     if (value != null) checkOneOfDecimals(className, property, message, value, *allowed)
 }
 
+/**
+ * Checks that [value] is between [min] and [max]. The bounds are compared as their decimal text
+ * (`BigDecimal.valueOf`), so `0.1` means exactly 0.1. Unbounded sides (`Double.MAX_VALUE`) always pass.
+ */
+fun checkDecimalRange(
+    className: String, property: String, message: String, value: BigDecimal?,
+    min: Double, max: Double, minInclusive: Boolean, maxInclusive: Boolean,
+) {
+    if (value == null) return
+    val aboveMin = min == -Double.MAX_VALUE || BigDecimal.valueOf(min).let { if (minInclusive) value >= it else value > it }
+    val belowMax = max == Double.MAX_VALUE || BigDecimal.valueOf(max).let { if (maxInclusive) value <= it else value < it }
+    if (!(aboveMin && belowMax)) {
+        fail(className, property, message.ifEmpty { decimalMessage(min, max, minInclusive, maxInclusive) })
+    }
+}
+
+/** Checks that [value] equals one of [allowed] numerically (`1.50` equals `1.5`); `null` passes. */
+fun checkOneOfDecimals(className: String, property: String, message: String, value: BigDecimal?, vararg allowed: Double) {
+    if (value != null && allowed.none { BigDecimal.valueOf(it).compareTo(value) == 0 }) {
+        fail(className, property, message.ifEmpty { "must be one of ${allowed.joinToString(prefix = "[", postfix = "]")}" })
+    }
+}
+
 // ---------------------------------------------------------------- sign (all numbers)
 
 /** Checks the sign of [value] against one of the `SIGN_*` modes. `NaN` fails. */
@@ -385,6 +426,55 @@ fun checkSign(className: String, property: String, message: String, value: Float
 /** Nullable overload: `null` passes. */
 fun checkSign(className: String, property: String, message: String, value: Float?, mode: Int) {
     if (value != null) checkSign(className, property, message, value, mode)
+}
+
+/** Checks the sign of [value] against one of the `SIGN_*` modes; `null` passes. */
+fun checkSign(className: String, property: String, message: String, value: BigInteger?, mode: Int) {
+    if (value != null && !signOk(value.signum().toDouble(), mode)) fail(className, property, message.ifEmpty { signMessage(mode) })
+}
+
+/** Checks the sign of [value] against one of the `SIGN_*` modes; `null` passes. */
+fun checkSign(className: String, property: String, message: String, value: BigDecimal?, mode: Int) {
+    if (value != null && !signOk(value.signum().toDouble(), mode)) fail(className, property, message.ifEmpty { signMessage(mode) })
+}
+
+// ---------------------------------------------------------------- digits
+
+private fun digitsMessage(integer: Int, fraction: Int): String =
+    if (fraction == 0) "must have at most $integer digits" else "must have at most $integer integer and $fraction fraction digits"
+
+/** Checks that [value] has at most [integer] integer digits and [fraction] fraction digits (trailing zeros ignored). */
+fun checkDigits(className: String, property: String, message: String, value: BigDecimal?, integer: Int, fraction: Int) {
+    if (value == null) return
+    val stripped = value.stripTrailingZeros()
+    val fractionDigits = maxOf(stripped.scale(), 0)
+    val integerDigits = maxOf(stripped.precision() - stripped.scale(), 0)
+    if (integerDigits > integer || fractionDigits > fraction) fail(className, property, message.ifEmpty { digitsMessage(integer, fraction) })
+}
+
+/** Checks that [value] has at most [integer] digits (an integer has no fraction digits). */
+fun checkDigits(className: String, property: String, message: String, value: BigInteger?, integer: Int, fraction: Int) {
+    if (value != null) checkDigits(className, property, message, BigDecimal(value), integer, fraction)
+}
+
+/** Checks that [value] has at most [integer] digits (an integer has no fraction digits). */
+fun checkDigits(className: String, property: String, message: String, value: Int?, integer: Int, fraction: Int) {
+    if (value != null) checkDigits(className, property, message, BigDecimal.valueOf(value.toLong()), integer, fraction)
+}
+
+/** Checks that [value] has at most [integer] digits (an integer has no fraction digits). */
+fun checkDigits(className: String, property: String, message: String, value: Long?, integer: Int, fraction: Int) {
+    if (value != null) checkDigits(className, property, message, BigDecimal.valueOf(value.toLong()), integer, fraction)
+}
+
+/** Checks that [value] has at most [integer] digits (an integer has no fraction digits). */
+fun checkDigits(className: String, property: String, message: String, value: Short?, integer: Int, fraction: Int) {
+    if (value != null) checkDigits(className, property, message, BigDecimal.valueOf(value.toLong()), integer, fraction)
+}
+
+/** Checks that [value] has at most [integer] digits (an integer has no fraction digits). */
+fun checkDigits(className: String, property: String, message: String, value: Byte?, integer: Int, fraction: Int) {
+    if (value != null) checkDigits(className, property, message, BigDecimal.valueOf(value.toLong()), integer, fraction)
 }
 
 // ---------------------------------------------------------------- size / emptiness

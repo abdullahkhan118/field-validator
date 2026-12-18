@@ -28,7 +28,7 @@ object GeneratedCode {
     val CONSTRAINT_ANNOTATIONS = setOf(
         "Range", "DecimalRange", "Positive", "PositiveOrZero", "Negative", "NegativeOrZero", "NonZero", "OneOf",
         "Pattern", "NotBlank", "Email", "NotEmpty", "Size", "FixedSize", "AssertTrue", "AssertFalse",
-        "Past", "PastOrPresent", "Future", "FutureOrPresent",
+        "Past", "PastOrPresent", "Future", "FutureOrPresent", "Digits",
     )
 
     /**

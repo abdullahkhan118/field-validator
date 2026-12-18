@@ -69,7 +69,7 @@ class IdeFirJarTest {
         )
         assertEquals(ExitCode.COMPILATION_ERROR, result.exitCode, result.messages)
         assertTrue(result.messages.contains("invalid regular expression", ignoreCase = true), result.messages)
-        assertTrue(result.messages.contains("@Range applies to Byte, Short, Int or Long"), result.messages)
+        assertTrue(result.messages.contains("@Range applies to Byte, Short, Int, Long or BigInteger"), result.messages)
         assertTrue(result.messages.contains("@Range min (9) is greater than max (1)"), result.messages)
     }
 
