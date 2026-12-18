@@ -226,7 +226,7 @@ Since the library knows every constraint on a class, it can also help test and l
 2. **Detekt rule for hardcoded invalid values.** Repurpose `:detekt-rules`: flag constructor
    calls (and `copy()`) of constrained classes whose literal arguments violate the declared
    constraints, so the mistake shows up in the IDE through detekt's IntelliJ integration.
-3. **IntelliJ plugin.** New module `:intellij-plugin` (inspection + quick fixes: "generate tests",
+3. **IntelliJ plugin.** Scoped in [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md). New module `:intellij-plugin` (inspection + quick fixes: "generate tests",
    highlight constraint-violating literals, show constraints on hover). Note that the K2 compiler
    plugin's FIR errors do not appear in the IDE editor by default, so IntelliJ-side inspections
    are the way to surface them.
