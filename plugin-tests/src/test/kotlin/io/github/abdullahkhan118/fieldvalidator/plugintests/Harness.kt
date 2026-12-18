@@ -25,8 +25,7 @@ enum class PluginOrder(val registrars: () -> List<CompilerPluginRegistrar>) {
 @OptIn(ExperimentalCompilerApi::class)
 object Harness {
     /** Imports every snippet gets for free. */
-    private const val PRELUDE = """
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int.Range as IntRange
+    private const val PRELUDE = """import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int.Range as IntRange
 import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int.Distinct as IntDistinct
 import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.long.Range as LongRange
 import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.long.Distinct as LongDistinct
@@ -41,6 +40,9 @@ import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.byte.Distinc
 import io.github.abdullahkhan118.fieldvalidator.annotations.string.Pattern
 import io.github.abdullahkhan118.fieldvalidator.annotations.string.Distinct
 """
+
+    /** Lines of [PRELUDE] before the snippet starts (the snippet's line 1 is `preludeLineCount() + 1`). */
+    fun preludeLineCount(): Int = PRELUDE.count { it == '\n' }
 
     fun compile(
         source: String,

@@ -1,14 +1,18 @@
 package io.github.abdullahkhan118.fieldvalidator.compilerplugin
 
-import org.jetbrains.kotlin.KtSourceElement
+import org.jetbrains.kotlin.KtFakeSourceElementKind
+import org.jetbrains.kotlin.KtRealSourceElementKind
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.KtDiagnosticFactoryToRendererMap
 import org.jetbrains.kotlin.diagnostics.KtDiagnosticsContainer
 import org.jetbrains.kotlin.diagnostics.SourceElementPositioningStrategies
 import org.jetbrains.kotlin.diagnostics.error0
-import org.jetbrains.kotlin.diagnostics.rendering.BaseDiagnosticRendererFactory
+import org.jetbrains.kotlin.diagnostics.error1
+import org.jetbrains.kotlin.diagnostics.error2
 import org.jetbrains.kotlin.diagnostics.reportOn
+import org.jetbrains.kotlin.diagnostics.rendering.BaseDiagnosticRendererFactory
+import org.jetbrains.kotlin.diagnostics.rendering.CommonRenderers
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
@@ -18,44 +22,41 @@ import org.jetbrains.kotlin.fir.analysis.extensions.FirAdditionalCheckersExtensi
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.declarations.FirValueParameter
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
+import org.jetbrains.kotlin.fir.expressions.FirCollectionLiteral
+import org.jetbrains.kotlin.fir.FirEvaluatorResult
+import org.jetbrains.kotlin.fir.expressions.FirExpressionEvaluator
+import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrar
+import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.fir.types.coneType
 import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
+import java.math.BigDecimal
+import java.util.regex.PatternSyntaxException
 
 /**
- * A FIR checker that reports a compile-time error when a constraint annotation from
- * `annotations.numeric.*` or `annotations.string` is applied to a property (or constructor
- * parameter) of the wrong type — e.g. `numeric.int.Range` on a `String`, or `string.Pattern` on
- * an `Int`.
+ * Compile-time (FIR) checks of the constraint annotations themselves, reported at the
+ * annotation's own source location like any built-in Kotlin error:
  *
- * ## Why this needs to be FIR, not KSP or IR
+ * - the annotation does not match the property type (`numeric.int.Range` on a `String`),
+ * - `@Pattern` with a regex that does not compile,
+ * - `@Range` with `min > max`,
+ * - `@Distinct` with no values,
+ * - a constraint on anything but a primary-constructor parameter (a body-declared property,
+ *   a function or secondary-constructor parameter): not supported in v0.1.0, so an error instead
+ *   of a silently ignored annotation.
  *
- * This is a genuinely different kind of problem from what `:processor` (KSP) or
- * `ValidatedIrGenerationExtension` (IR) solve:
- * - **KSP** could technically notice the same mismatch, but by the time it's generating
- *   `UserValidator.kt`, the *right* place to report the problem — a squiggly line under the
- *   annotation in `User.kt` — isn't something KSP can produce. A `KSPLogger.error(...)` call
- *   does report at a real source location, so this isn't strictly impossible in KSP either — but
- *   the mismatch would currently only surface as a confusing *compile error inside the generated
- *   file* (e.g. `target.name < 0` failing because `String` has no `<` against `Int`), which is
- *   the actual motivating problem here.
- * - **IR** runs after type-checking has already fully finished — by then, "is this annotation
- *   valid on this property" was never a question IR's phase is equipped to answer; IR only
- *   builds/mutates already-valid code.
- * - **FIR** is specifically the phase that resolves and type-checks everything, which is why a
- *   FIR checker is the only one of the three that can attach a real compiler error directly to
- *   the misused annotation's own source location, at the same point Kotlin reports its own
- *   built-in type errors.
- *
- * See `.claude/references/writing-compiler-extensions.md` for a from-scratch guide to this API
- * (registration mechanics, diagnostic factories, the renderer-registration step) — it is
- * considerably less documented and more version-fragile than KSP or even IR.
+ * FIR (the frontend) is the only phase that can attach an error to the annotation's source
+ * location in the same pass as Kotlin's own type errors; IR only runs on already-valid code.
  */
 private object FirValidationErrors : KtDiagnosticsContainer() {
-    /** The one custom diagnostic this plugin defines, see [Messages] for its text. */
-    val MISMATCHED_CONSTRAINT_TYPE by error0<PsiElement>(SourceElementPositioningStrategies.DEFAULT)
+    val MISMATCHED_CONSTRAINT_TYPE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val INVALID_REGEX by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val RANGE_MIN_GREATER_THAN_MAX by error2<PsiElement, String, String>(SourceElementPositioningStrategies.DEFAULT)
+    val EMPTY_DISTINCT by error0<PsiElement>(SourceElementPositioningStrategies.DEFAULT)
+    val UNSUPPORTED_CONSTRAINT_TARGET by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
@@ -64,76 +65,151 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
         override val MAP by KtDiagnosticFactoryToRendererMap("FieldValidator") { map ->
             map.put(
                 MISMATCHED_CONSTRAINT_TYPE,
-                "This constraint annotation does not apply to this property's type.",
+                "This constraint annotation applies to {0} properties, but the property has a different type.",
+                CommonRenderers.STRING,
+            )
+            map.put(INVALID_REGEX, "Invalid regular expression: {0}", CommonRenderers.STRING)
+            map.put(
+                RANGE_MIN_GREATER_THAN_MAX,
+                "@Range min ({0}) is greater than max ({1}), so no value can satisfy it.",
+                CommonRenderers.STRING,
+                CommonRenderers.STRING,
+            )
+            map.put(EMPTY_DISTINCT, "@Distinct needs at least one allowed value, otherwise no value can satisfy it.")
+            map.put(
+                UNSUPPORTED_CONSTRAINT_TARGET,
+                "Constraints are only supported on primary constructor parameters ({0}). " +
+                    "Declare the value as a constructor parameter, for example `class A(@Range(min = 1) val x: Int)`.",
+                CommonRenderers.STRING,
             )
         }
     }
 }
 
+private const val ANNOTATIONS_PREFIX = "$ANNOTATIONS_PACKAGE."
+
 /** The Kotlin type each constraint-annotation package is meant to be used on. */
 private val EXPECTED_TYPE_BY_ANNOTATION_PACKAGE: Map<String, ClassId> = mapOf(
-    "io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int" to StandardClassIds.Int,
-    "io.github.abdullahkhan118.fieldvalidator.annotations.numeric.long" to StandardClassIds.Long,
-    "io.github.abdullahkhan118.fieldvalidator.annotations.numeric.double" to StandardClassIds.Double,
-    "io.github.abdullahkhan118.fieldvalidator.annotations.numeric.float" to StandardClassIds.Float,
-    "io.github.abdullahkhan118.fieldvalidator.annotations.numeric.short" to StandardClassIds.Short,
-    "io.github.abdullahkhan118.fieldvalidator.annotations.numeric.byte" to StandardClassIds.Byte,
-    "io.github.abdullahkhan118.fieldvalidator.annotations.string" to StandardClassIds.String,
+    "${ANNOTATIONS_PREFIX}numeric.int" to StandardClassIds.Int,
+    "${ANNOTATIONS_PREFIX}numeric.long" to StandardClassIds.Long,
+    "${ANNOTATIONS_PREFIX}numeric.double" to StandardClassIds.Double,
+    "${ANNOTATIONS_PREFIX}numeric.float" to StandardClassIds.Float,
+    "${ANNOTATIONS_PREFIX}numeric.short" to StandardClassIds.Short,
+    "${ANNOTATIONS_PREFIX}numeric.byte" to StandardClassIds.Byte,
+    "${ANNOTATIONS_PREFIX}string" to StandardClassIds.String,
 )
 
-/**
- * Reports [FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE] for each of [annotations] whose
- * package names a specific expected type (see [EXPECTED_TYPE_BY_ANNOTATION_PACKAGE]) that
- * doesn't match [actualType].
- */
+private fun FirAnnotation.constraintClassId(): ClassId? =
+    annotationTypeRef.coneType.classId?.takeIf { it.packageFqName.asString().startsWith(ANNOTATIONS_PREFIX) }
+
+/** Evaluates the constant annotation argument [name] (`null` when absent or not a constant). */
+private fun FirAnnotation.evaluatedArgument(name: String, session: FirSession): Any? {
+    val result = FirExpressionEvaluator.evaluateAnnotationArguments(this, session)[Name.identifier(name)]
+    return (result as? FirEvaluatorResult.Evaluated)?.result
+}
+
+private fun Any?.literalValue(): Any? = (this as? FirLiteralExpression)?.value
+
+/** Reports every problem with the constraint [annotations] found on a value of type [actualType]. */
 context(context: CheckerContext, reporter: DiagnosticReporter)
-private fun checkAnnotationsMatchType(
-    annotations: List<FirAnnotation>,
-    actualType: ClassId?,
-    source: KtSourceElement?,
-) {
-    if (source == null) return
+private fun checkAnnotations(annotations: List<FirAnnotation>, actualType: ClassId?) {
+    val session = context.session
     annotations.forEach { annotation ->
-        val annotationClassId = annotation.annotationTypeRef.coneType.classId ?: return@forEach
-        val expectedType = EXPECTED_TYPE_BY_ANNOTATION_PACKAGE[annotationClassId.packageFqName.asString()] ?: return@forEach
-        if (actualType != expectedType) {
-            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE)
+        val classId = annotation.constraintClassId() ?: return@forEach
+        val source = annotation.source ?: return@forEach
+        val packageName = classId.packageFqName.asString()
+        val expected = EXPECTED_TYPE_BY_ANNOTATION_PACKAGE[packageName] ?: return@forEach
+
+        if (actualType != expected) {
+            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE, expected.shortClassName.asString())
+            return@forEach
+        }
+
+        when (classId.shortClassName.asString()) {
+            "Pattern" -> {
+                val regex = annotation.evaluatedArgument("regex", session).literalValue() as? String
+                if (regex != null) {
+                    try {
+                        Regex(regex)
+                    } catch (e: PatternSyntaxException) {
+                        reporter.reportOn(source, FirValidationErrors.INVALID_REGEX, e.description ?: "invalid pattern")
+                    }
+                }
+            }
+
+            "Range" -> {
+                val min = annotation.evaluatedArgument("min", session).literalValue() as? Number
+                val max = annotation.evaluatedArgument("max", session).literalValue() as? Number
+                if (min != null && max != null && min.compareToDecimal(max) > 0) {
+                    reporter.reportOn(source, FirValidationErrors.RANGE_MIN_GREATER_THAN_MAX, min.toString(), max.toString())
+                }
+            }
+
+            "Distinct" -> {
+                val values = annotation.evaluatedArgument("values", session)
+                if (values is FirCollectionLiteral && values.argumentList.arguments.isEmpty()) {
+                    reporter.reportOn(source, FirValidationErrors.EMPTY_DISTINCT)
+                }
+            }
         }
     }
 }
 
+/** Compares two numbers of the same kind without floating-point surprises; `NaN`/infinity compare as equal (skipped). */
+private fun Number.compareToDecimal(other: Number): Int = try {
+    BigDecimal(toString()).compareTo(BigDecimal(other.toString()))
+} catch (_: NumberFormatException) {
+    0
+}
+
+/** Reports a constraint annotation on something that is not a primary-constructor parameter. */
+context(context: CheckerContext, reporter: DiagnosticReporter)
+private fun reportUnsupportedTarget(annotations: List<FirAnnotation>, reason: String) {
+    annotations.forEach { annotation ->
+        if (annotation.constraintClassId() == null) return@forEach
+        val source = annotation.source ?: return@forEach
+        reporter.reportOn(source, FirValidationErrors.UNSUPPORTED_CONSTRAINT_TARGET, reason)
+    }
+}
+
 /**
- * Checks a constraint annotation written with no use-site target, `@property:`, or `@field:` —
- * the last of those attaches to the property's *backing field*, not the property itself (the
- * same lesson `:processor`'s `ValidatorProcessor` and `ValidatedIrGenerationExtension` each had
- * to learn independently for KSP's and IR's own equivalents of this same annotation), so both
- * sources have to be merged rather than reading `declaration.annotations` alone.
+ * Properties: a property declared by a primary-constructor parameter is checked like the
+ * parameter (this is where `@property:` and `@field:` annotations are visible); any other
+ * property carrying a constraint is unsupported.
  */
 private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirProperty>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirProperty) {
         val annotations = declaration.annotations + declaration.backingField?.annotations.orEmpty()
-        checkAnnotationsMatchType(
-            annotations,
-            declaration.returnTypeRef.coneType.classId,
-            declaration.source,
-        )
+        if (annotations.none { it.constraintClassId() != null }) return
+        val kind = declaration.source?.kind
+        // Generated declarations (copy(), serializers, ...) copy annotations but are not user code.
+        if (kind != KtRealSourceElementKind && kind !is KtFakeSourceElementKind.PropertyFromParameter) return
+        if (kind is KtFakeSourceElementKind.PropertyFromParameter) {
+            checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType.classId)
+        } else {
+            reportUnsupportedTarget(annotations, "this is a property declared in the class body")
+        }
     }
 }
 
-/** Checks a constraint annotation written with no use-site target (defaults to the param), or `@param:`. */
+/** Parameters: only primary-constructor parameters may carry constraints. */
 private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirValueParameter) {
-        checkAnnotationsMatchType(
-            declaration.annotations,
-            declaration.returnTypeRef.coneType.classId,
-            declaration.source,
-        )
+        if (declaration.annotations.none { it.constraintClassId() != null }) return
+        // Parameters of generated functions (data class copy(), serialization constructors) copy annotations.
+        if (declaration.source?.kind != KtRealSourceElementKind) return
+        val owner = context.containingDeclarations.lastOrNull()
+        if (owner is FirConstructorSymbol && owner.isPrimary) {
+            checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType.classId)
+        } else {
+            reportUnsupportedTarget(declaration.annotations, "this parameter does not belong to a primary constructor")
+        }
     }
 }
 
-/** Registers both [ConstraintAnnotationPropertyChecker] and [ConstraintAnnotationValueParameterChecker]. */
+/** Registers both checkers. */
 private object ValidationDeclarationCheckers : DeclarationCheckers() {
     override val propertyCheckers = setOf(ConstraintAnnotationPropertyChecker)
     override val valueParameterCheckers = setOf(ConstraintAnnotationValueParameterChecker)
@@ -144,14 +220,9 @@ private class ValidatedFirCheckersExtension(session: FirSession) : FirAdditional
     override val declarationCheckers: DeclarationCheckers = ValidationDeclarationCheckers
 }
 
-/**
- * The FIR-side registration entry point — analogous to [ValidatedCompilerPluginRegistrar], but
- * for FIR extensions specifically (a `CompilerPluginRegistrar` can register several *kinds* of
- * extension; FIR and IR each have their own registrar-like mechanism underneath).
- */
+/** The FIR-side registration entry point, analogous to [ValidatedCompilerPluginRegistrar] for IR. */
 class ValidatedFirExtensionRegistrar : FirExtensionRegistrar() {
     override fun ExtensionRegistrarContext.configurePlugin() {
-        // Registers the diagnostics and their messages with the compiler.
         registerDiagnosticContainers(FirValidationErrors)
         +::ValidatedFirCheckersExtension
     }
