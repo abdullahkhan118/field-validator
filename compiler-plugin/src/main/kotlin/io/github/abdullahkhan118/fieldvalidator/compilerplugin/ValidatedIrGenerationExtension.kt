@@ -73,7 +73,9 @@ import org.jetbrains.kotlin.name.Name
  * Classes without any field-validator annotation are not touched.
  */
 @OptIn(UnsafeDuringIrConstructionAPI::class)
-class ValidatedIrGenerationExtension : IrGenerationExtension {
+class ValidatedIrGenerationExtension(dumpDirectory: String? = null) : IrGenerationExtension {
+
+    private val dumper = dumpDirectory?.let { GeneratedCodeDumper(java.io.File(it)) }
 
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         moduleFragment.files.forEach { file ->
@@ -84,13 +86,13 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
 
                 override fun visitClass(declaration: IrClass) {
                     declaration.acceptChildrenVoid(this)
-                    ClassProcessor(declaration, file, pluginContext).process()
+                    ClassProcessor(declaration, file, pluginContext, dumper).process()
                 }
 
                 override fun visitFunction(declaration: IrFunction) {
                     // Local functions and classes declared inside the body are visited first.
                     declaration.acceptChildrenVoid(this)
-                    FunctionProcessor(declaration, file, pluginContext).process()
+                    FunctionProcessor(declaration, file, pluginContext, dumper).process()
                 }
             })
         }
@@ -126,7 +128,11 @@ private class ClassProcessor(
     private val irClass: IrClass,
     file: IrFile,
     private val context: IrPluginContext,
+    private val dumper: GeneratedCodeDumper?,
 ) {
+    /** Set when this class got generated code, so it is listed in the dump. */
+    private var modified = false
+
     private val emitter = CheckEmitter(context, file)
 
     private val displayName: String =
@@ -136,6 +142,7 @@ private class ClassProcessor(
         if (irClass.kind == ClassKind.INTERFACE || irClass.kind == ClassKind.ANNOTATION_CLASS) return
         generateChecks()
         fillUnusedGeneratedFunctions()
+        if (modified) dumper?.dump(irClass)
     }
 
     private fun generateChecks() {
@@ -144,6 +151,7 @@ private class ClassProcessor(
         val parameters = primary?.let { collectParameters(it) }.orEmpty()
         val bodyValues = collectBodyProperties(excluded = parameters.mapNotNull { it.property }.toSet())
         if (parameters.isEmpty() && bodyValues.isEmpty()) return
+        modified = true
 
         val (propertyParams, plainParams) = parameters.partition { it.property != null }
 
@@ -317,6 +325,7 @@ private class FunctionProcessor(
     private val function: IrFunction,
     file: IrFile,
     private val context: IrPluginContext,
+    private val dumper: GeneratedCodeDumper?,
 ) {
     private val emitter = CheckEmitter(context, file)
 
@@ -338,6 +347,7 @@ private class FunctionProcessor(
             0
         }
         body.statements.addAll(index, checks)
+        dumper?.dump(owner, function)
     }
 
     /** `Class` for a constructor, `Class.function` for a member, `function` for a top-level or local function. */

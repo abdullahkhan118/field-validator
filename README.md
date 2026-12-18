@@ -93,6 +93,33 @@ Tools > Kotlin > Show Kotlin Bytecode > Decompile. See [`docs/design-notes.md`](
 (the spike showed that kotlinx.serialization's synthetic decoding constructor bypasses the primary constructor,
 and that value classes only run `init` blocks).
 
+### Seeing the generated code
+
+IntelliJ only runs the compiler's frontend (FIR), so the `init` blocks and method bodies, which are added in IR, never
+appear in the editor. To read them, the Gradle plugin writes a listing of every class and function it generated code for to
+`build/field-validator/<compilation>/` (for example `build/field-validator/main/com.example.User.kt.txt`). It is **on by
+default** and is an output of the compile task (cached and restored with it). Turn it off with a Gradle property:
+
+```properties
+# gradle.properties
+fieldvalidator.dumpGeneratedCode=false
+```
+
+A listing looks like this (the compiler's own Kotlin-like IR dump, for reading rather than compiling):
+
+```kotlin
+class User {
+  init {
+    <this>.$validateConstructorProperties()
+  }
+
+  private fun $validateConstructorProperties() {
+    checkRange(className = "User", property = "age", message = "", value = <this>.#age, min = 18L, max = 150L)
+    ...
+  }
+}
+```
+
 ## Guarantees and limitations
 
 - Checked on every normal construction path: primary and secondary constructors, `copy()`,

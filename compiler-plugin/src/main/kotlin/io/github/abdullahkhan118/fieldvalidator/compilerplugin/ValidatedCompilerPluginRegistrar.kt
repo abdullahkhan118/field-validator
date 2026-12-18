@@ -39,7 +39,7 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
     override val supportsK2: Boolean = true
 
     /** Must match the Gradle plugin's `getCompilerPluginId()`. */
-    override val pluginId: String = "io.github.abdullahkhan118.fieldvalidator.compilerplugin"
+    override val pluginId: String = PLUGIN_ID
 
     override fun ExtensionStorage.registerExtensions(configuration: CompilerConfiguration) {
         // `IrGenerationExtension.registerExtension` (a companion-object function, called via
@@ -47,7 +47,7 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
         // we only need the one. `configuration` would carry any -P plugin:...=... options a
         // consumer passed in; we don't accept any today (see FieldValidatorGradlePlugin's
         // applyToCompilation, which always returns an empty option list).
-        IrGenerationExtension.registerExtension(ValidatedIrGenerationExtension())
+        IrGenerationExtension.registerExtension(ValidatedIrGenerationExtension(configuration.get(DUMP_DIR_KEY)))
         // Same idea, for the FIR side: registers our checkers extension so the frontend
         // actually consults it while type-checking every file in the compilation.
         FirExtensionRegistrarAdapter.registerExtension(ValidatedFirExtensionRegistrar())

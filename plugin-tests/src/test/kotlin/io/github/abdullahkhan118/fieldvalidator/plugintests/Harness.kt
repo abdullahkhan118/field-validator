@@ -3,7 +3,9 @@ package io.github.abdullahkhan118.fieldvalidator.plugintests
 import com.tschuchort.compiletesting.JvmCompilationResult
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
+import io.github.abdullahkhan118.fieldvalidator.compilerplugin.ValidatedCommandLineProcessor
 import io.github.abdullahkhan118.fieldvalidator.compilerplugin.ValidatedCompilerPluginRegistrar
+import com.tschuchort.compiletesting.PluginOption
 import io.github.abdullahkhan118.fieldvalidator.runtime.ValidationException
 import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
@@ -35,10 +37,15 @@ object Harness {
         source: String,
         order: PluginOrder = PluginOrder.OURS_ONLY,
         withPlugin: Boolean = true,
+        dumpDir: java.io.File? = null,
     ): JvmCompilationResult = KotlinCompilation().apply {
         sources = listOf(SourceFile.kotlin("T.kt", PRELUDE + source))
         inheritClassPath = true
         verbose = false
+        if (dumpDir != null) {
+            commandLineProcessors = listOf(ValidatedCommandLineProcessor())
+            pluginOptions = listOf(PluginOption("io.github.abdullahkhan118.fieldvalidator.compilerplugin", "dumpDir", dumpDir.absolutePath))
+        }
         if (withPlugin) compilerPluginRegistrars = order.registrars() else if (order != PluginOrder.OURS_ONLY) {
             compilerPluginRegistrars = listOf(SerializationComponentRegistrar())
         }

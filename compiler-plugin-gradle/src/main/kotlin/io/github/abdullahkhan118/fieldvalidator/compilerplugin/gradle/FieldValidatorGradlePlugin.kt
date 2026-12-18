@@ -4,6 +4,8 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
 import org.jetbrains.kotlin.gradle.dsl.KotlinTopLevelExtensionConfig
+import org.jetbrains.kotlin.gradle.plugin.FilesOptionKind
+import org.jetbrains.kotlin.gradle.plugin.FilesSubpluginOption
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerPluginSupportPlugin
 import org.jetbrains.kotlin.gradle.plugin.SubpluginArtifact
@@ -45,11 +47,29 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
     /** Every compilation (main and test alike) gets the plugin. */
     override fun isApplicable(kotlinCompilation: KotlinCompilation<*>): Boolean = true
 
-    /** No options are passed to the compiler plugin yet. */
+    /**
+     * Passes `dumpDir` so the compiler plugin writes a readable listing of the generated code to
+     * `build/field-validator/<compilation>/`. It is on by default; set `fieldvalidator.dumpGeneratedCode=false`
+     * (in `gradle.properties` or with `-P`) to turn it off. The directory is an output of the compile task.
+     */
     override fun applyToCompilation(kotlinCompilation: KotlinCompilation<*>): Provider<List<SubpluginOption>> {
         val project = kotlinCompilation.target.project
         verifyKotlinVersion(project)
-        return project.provider { emptyList() }
+        val enabled = project.providers.gradleProperty(DUMP_PROPERTY).map { it.toBoolean() }.orElse(true)
+        val directory = project.layout.buildDirectory.dir("field-validator/${kotlinCompilation.name}")
+        // The listing is a real output of the compile task, so it is restored from the build cache, recreated
+        // when deleted, and rewritten when the property is toggled.
+        kotlinCompilation.compileTaskProvider.configure { task ->
+            task.outputs.dir(directory)
+            task.inputs.property(DUMP_PROPERTY, enabled)
+        }
+        return project.provider {
+            if (enabled.get()) {
+                listOf(FilesSubpluginOption("dumpDir", listOf(directory.get().asFile), FilesOptionKind.INTERNAL))
+            } else {
+                emptyList()
+            }
+        }
     }
 
     /** Key for the compiler plugin's command-line options; must match the registrar's id. */
@@ -72,6 +92,11 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
                     "they were built against: use Kotlin ${BuildConfig.KOTLIN_VERSION} or a matching field-validator release.",
             )
         }
+    }
+
+    private companion object {
+        /** Gradle property that turns the generated-code listing off when set to `false`. */
+        const val DUMP_PROPERTY = "fieldvalidator.dumpGeneratedCode"
     }
 
     private fun majorMinor(version: String): String = version.split('.').take(2).joinToString(".")
