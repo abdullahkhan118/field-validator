@@ -26,7 +26,8 @@ class GeneratedCodeDumpTest {
         val text = File(views, "Settings.kt").readText()
         assertTrue(text.contains("[FIR] declared: private fun validateBody(): Unit"), text)
         assertTrue(text.contains("var retries: Int\n        set(value) {"), text)
-        assertTrue(text.contains("appended to the end of constructor(label: String)"), text)
+        assertTrue(text.contains("init {\n        validate()\n    }"), text)
+        assertTrue(text.contains("init {\n        validateBody()\n    }"), text)
     }
 
     @Test

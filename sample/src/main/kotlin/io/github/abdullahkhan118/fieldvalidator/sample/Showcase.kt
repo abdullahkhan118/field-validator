@@ -71,13 +71,10 @@ fun total(prices: List<Double>): Double {
  * Properties declared in the class body are validated too: their initial value after construction, every
  * later assignment through the setter, and values assigned by secondary constructors.
  */
-class Settings {
-    @Range(min = 1, max = 10) var retries: Int = 3
+class Settings(
     @NotBlank val label: String
-
-    constructor(label: String) {
-        this.label = label
-    }
+) {
+    @Range(min = 1, max = 10) var retries: Int = 3
 
     constructor(label: String, retries: Int) : this(label) {
         this.retries = retries
