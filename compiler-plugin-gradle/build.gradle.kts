@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.buildconfig)
     `java-gradle-plugin`
-    `maven-publish`
+    alias(libs.plugins.plugin.publish)
 }
 
 group = "io.github.abdullahkhan118.fieldvalidator"
@@ -34,12 +34,48 @@ buildConfig {
     buildConfigField("RUNTIME_ARTIFACT", "runtime")
 }
 
+// Published to the Gradle Plugin Portal (not Maven Central) so consumers need no extra repository.
 gradlePlugin {
+    website.set("https://github.com/abdullahkhan118/field-validator")
+    vcsUrl.set("https://github.com/abdullahkhan118/field-validator.git")
     plugins {
         create("fieldValidatorPlugin") {
             id = "io.github.abdullahkhan118.fieldvalidator"
             implementationClass =
                 "io.github.abdullahkhan118.fieldvalidator.compilerplugin.gradle.FieldValidatorGradlePlugin"
+            displayName = "field-validator"
+            description = "Makes invalid objects impossible: compiler-plugin constraint checks inserted into constructors"
+            tags.set(listOf("kotlin", "validation", "compiler-plugin"))
+        }
+    }
+}
+
+publishing {
+    publications.withType<MavenPublication>().configureEach {
+        pom {
+            name.set("compiler-plugin-gradle")
+            description.set("Gradle plugin that applies the field-validator compiler plugin")
+            inceptionYear.set("2026")
+            url.set("https://github.com/abdullahkhan118/field-validator")
+            licenses {
+                license {
+                    name.set("The Apache License, Version 2.0")
+                    url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    distribution.set("repo")
+                }
+            }
+            developers {
+                developer {
+                    id.set("abdullahkhan118")
+                    name.set("Abdullah Khan")
+                    url.set("https://github.com/abdullahkhan118")
+                }
+            }
+            scm {
+                url.set("https://github.com/abdullahkhan118/field-validator")
+                connection.set("scm:git:git://github.com/abdullahkhan118/field-validator.git")
+                developerConnection.set("scm:git:ssh://git@github.com/abdullahkhan118/field-validator.git")
+            }
         }
     }
 }
