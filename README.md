@@ -169,6 +169,15 @@ Out of scope for 0.1.0:
 Issues and pull requests are welcome. Run `./gradlew build` before submitting; add a test in
 `plugin-tests` for any compiler-plugin change. See `CLAUDE.md` for how to add a constraint.
 
+## Releasing
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: build, then publish `annotations`, `runtime` and
+`compiler-plugin` to Maven Central (Central Portal) and the Gradle plugin to the Gradle Plugin Portal.
+Secrets live only in GitHub Actions: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`,
+`SIGNING_IN_MEMORY_KEY`, `SIGNING_IN_MEMORY_KEY_ID`, `SIGNING_IN_MEMORY_KEY_PASSWORD`,
+`GRADLE_PUBLISH_KEY`, `GRADLE_PUBLISH_SECRET`. `./gradlew publishToMavenLocal` checks the artifacts
+and POM metadata without any secret.
+
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE).

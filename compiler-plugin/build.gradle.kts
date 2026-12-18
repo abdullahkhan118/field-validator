@@ -2,7 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    `maven-publish`
+    alias(libs.plugins.maven.publish)
 }
 
 group = "io.github.abdullahkhan118.fieldvalidator"
@@ -20,10 +20,36 @@ kotlin {
 
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            from(components["java"])
+// Maven Central publishing. Secrets (Central Portal token, GPG key) are never in the repo; they
+// come from ORG_GRADLE_PROJECT_* environment variables (GitHub Actions secrets).
+mavenPublishing {
+    publishToMavenCentral()
+    // Signing needs a key: skip it for local publishing and pull-request builds.
+    if (providers.gradleProperty("signingInMemoryKey").isPresent) signAllPublications()
+    coordinates(group.toString(), "compiler-plugin", version.toString())
+    pom {
+        name.set("compiler-plugin")
+        description.set("Kotlin compiler plugin (FIR + IR) that inserts constraint checks into constructors")
+        inceptionYear.set("2026")
+        url.set("https://github.com/abdullahkhan118/field-validator")
+        licenses {
+            license {
+                name.set("The Apache License, Version 2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                distribution.set("repo")
+            }
+        }
+        developers {
+            developer {
+                id.set("abdullahkhan118")
+                name.set("Abdullah Khan")
+                url.set("https://github.com/abdullahkhan118")
+            }
+        }
+        scm {
+            url.set("https://github.com/abdullahkhan118/field-validator")
+            connection.set("scm:git:git://github.com/abdullahkhan118/field-validator.git")
+            developerConnection.set("scm:git:ssh://git@github.com/abdullahkhan118/field-validator.git")
         }
     }
 }

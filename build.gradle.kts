@@ -16,3 +16,25 @@ tasks.named("build") {
     dependsOn(gradle.includedBuild("compiler-plugin").task(":build"))
     dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":build"))
 }
+
+// The included builds are not part of the root task graph by default.
+tasks.register("publishToMavenLocal") {
+    group = "publishing"
+    description = "Publishes every module, including the two included builds, to the local Maven repository."
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":publishToMavenLocal"))
+    dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":publishToMavenLocal"))
+}
+
+// Release helpers used by .github/workflows/release.yml (secrets come from the environment).
+tasks.register("publishLibrariesToMavenCentral") {
+    group = "publishing"
+    description = "Publishes annotations, runtime and compiler-plugin to Maven Central (Central Portal)."
+    dependsOn(":annotations:publishToMavenCentral", ":runtime:publishToMavenCentral")
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":publishToMavenCentral"))
+}
+
+tasks.register("publishGradlePlugin") {
+    group = "publishing"
+    description = "Publishes the Gradle plugin to the Gradle Plugin Portal."
+    dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":publishPlugins"))
+}
