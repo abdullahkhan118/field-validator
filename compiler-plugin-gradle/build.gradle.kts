@@ -13,7 +13,7 @@ dependencies {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
     compilerOptions {
         // `java-gradle-plugin` implicitly adds `gradleApi()`, which bundles the Gradle
         // distribution's own Kotlin stdlib/reflect — on Gradle 9.4 that's a newer Kotlin
