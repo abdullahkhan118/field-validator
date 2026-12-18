@@ -15,7 +15,15 @@ repositories {
     intellijPlatform { defaultRepositories() }
 }
 
+// FIR-only builds of the compiler plugin, one per Kotlin version embedded in a supported IntelliJ line.
+val firJars by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
 dependencies {
+    firJars(project(":fir-kotlin-2.4"))
     intellijPlatform {
         intellijIdea(libs.versions.intellij.ide.get())
         bundledPlugin("org.jetbrains.kotlin")
@@ -46,6 +54,11 @@ intellijPlatform {
             untilBuild = provider { null }
         }
     }
+}
+
+// Ship the FIR jars next to the plugin's lib/ (not on the plugin's own classpath): <plugin>/fir/*.jar
+tasks.withType<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>().configureEach {
+    from(firJars) { into(pluginName.map { "$it/fir" }) }
 }
 
 tasks.test {

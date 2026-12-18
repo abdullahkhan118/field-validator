@@ -7,6 +7,9 @@
     compiler plugin generates for your classes and functions: the private validation methods it declares (FIR), and
     the method bodies, <code>init</code> blocks, setter checks and constructor calls it adds (IR).
     <ul>
+      <li>The editor runs field-validator's frontend (FIR) part, like kotlinx.serialization's: the generated
+          <code>$validate...</code> members exist in the editor and constraint mistakes (bad regex, wrong type, min &gt; max)
+          are underlined while you type.</li>
       <li>A gutter icon on every constrained class, function and secondary constructor opens the generated code.</li>
       <li><b>Code | Show Generated Code (field-validator)</b> does the same for the declaration at the caret.</li>
       <li>Generated views get a banner explaining which parts come from which compiler phase.</li>
@@ -28,6 +31,9 @@
 
     <extensions defaultExtensionNs="org.jetbrains.kotlin">
         <supportsKotlinPluginMode supportsK2="true" supportsK1="false"/>
+        <!-- Lets the editor run field-validator's FIR extension, like it runs kotlinx.serialization's. -->
+        <bundledFirCompilerPluginProvider
+            implementation="io.github.abdullahkhan118.fieldvalidator.intellij.FieldValidatorFirPluginProvider"/>
     </extensions>
 
     <actions>

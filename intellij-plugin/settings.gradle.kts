@@ -12,3 +12,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "intellij-plugin"
+
+// The FIR part of the compiler plugin, built for the Kotlin compiler embedded in each IntelliJ line.
+include(":fir-kotlin-2.4")
