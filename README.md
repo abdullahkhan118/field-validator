@@ -305,6 +305,45 @@ Not supported (compile error): abstract and interface functions without a body (
 implementation), `expect`/`external` functions, lambdas and property accessors. An overriding function carries
 its own constraints; constraints are not inherited.
 
+### Reusable rules with value classes
+
+To reuse a rule, put it in a value class and use the type wherever the rule applies. Every instance is checked
+when it is created (constructor, `copy()`, JSON decoding), so a field or parameter of that type can never hold an
+invalid value, and the classes and functions that use it need no annotations of their own. A `@JvmInline` value
+class is stored as the underlying value at runtime, so the type costs nothing extra.
+
+```kotlin
+@Serializable @JvmInline value class EmailAddress(@Email val value: String)
+@Serializable @JvmInline value class Username(@Size(min = 3, max = 16) @Pattern("[a-z0-9_]+") val value: String)
+@Serializable @JvmInline value class Age(@Range(min = 0, max = 150) val years: Int)
+@Serializable @JvmInline value class Quantity(@Positive val value: Int)
+@Serializable @JvmInline value class Price(@DecimalRange(min = 0.0, minInclusive = false) val amount: Double)
+
+// No annotations needed: every field is a validated type. A nullable one accepts null.
+@Serializable
+data class Customer(val username: Username, val email: EmailAddress, val age: Age, val backupEmail: EmailAddress? = null)
+
+// Value classes combine with ordinary constraints.
+@Serializable data class OrderLine(val sku: String, val quantity: Quantity, val unitPrice: Price)
+@Serializable data class Order(val customer: Customer, @NotEmpty val lines: List<OrderLine>)
+
+// The same rule, reused in an unrelated place: this function cannot receive an unchecked String.
+fun sendWelcome(to: EmailAddress, name: Username): String = "Welcome ${name.value}!"
+```
+
+```kotlin
+EmailAddress("ada-at-example")   // ValidationException: EmailAddress.value: must be a valid email address
+Username("A")                    // Username.value: length must be in 3..16 (constraints run in declaration order)
+Price(0.0)                       // Price.amount: must be greater than 0.0
+
+// Decoding goes through the value classes too, at any depth:
+Json.decodeFromString<Order>("""{"customer":{...},"lines":[{"sku":"book","quantity":0,"unitPrice":12.5}]}""")
+                                 // Quantity.value: must be positive
+```
+
+Messages name the value class (`EmailAddress.value`), not the class that holds it. The full example is in
+[`ValueClasses.kt`](sample/src/main/kotlin/io/github/abdullahkhan118/fieldvalidator/sample/ValueClasses.kt).
+
 A violation throws `ValidationException`; `exception.result.errors` holds `ValidationError(field, message, className)`.
 A larger runnable example is in [`sample/`](sample/src/main/kotlin/io/github/abdullahkhan118/fieldvalidator/sample/Showcase.kt):
 `./gradlew :sample:run`.
