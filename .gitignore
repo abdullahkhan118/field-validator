@@ -36,3 +36,6 @@ build/
 .idea/libraries/
 .idea/*.local.xml
 .DS_Store
+
+# The Gradle wrapper jar must be committed so a fresh clone can build
+!gradle/wrapper/gradle-wrapper.jar
