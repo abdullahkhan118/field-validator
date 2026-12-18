@@ -63,6 +63,8 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
   - kotlinx.serialization's synthetic decoding constructor: if it already exists when we run,
     the same checks are appended; if we run first, serialization copies our init block. Both
     plugin orders are tested (`SerializationTest`).
+- `ValidationDeclarationGenerator.kt` (FIR) declares the private `$validate...` members on constrained classes; `ClassProcessor` (IR) fills
+  their bodies and adds the `init` calls. If FIR missed a class (aliased import) IR creates the member itself.
 - `ValidatedFirCheckers.kt` reports compile errors (FIR) with real source locations.
 - Checks call `runtime/.../Checks.kt` (overloaded per type; the IR picks the overload whose `value`
   parameter accepts the property type, exact nullability first). They are fail-fast, treat `null` as

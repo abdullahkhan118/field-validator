@@ -74,3 +74,18 @@ Other notes:
 - Function and secondary-constructor parameters are checked on entry by a separate `FunctionProcessor`.
 - Superclass checks run before subclass checks because the superclass constructor completes
   first.
+
+## Generated members: FIR declares, IR implements (like kotlinx.serialization)
+
+The checks live in private members of the class itself, `$validateConstructorProperties` and
+`$validateBodyProperties`:
+
+- `ValidationDeclarationGenerator` (a `FirDeclarationGenerationExtension`) declares them on every class with
+  constraint annotations, using the plugin key `FieldValidatorKey`. Detection runs before annotations are
+  resolved, so it matches annotation simple names. A false positive only yields an empty method (the IR side
+  fills every declared method); a miss (aliased import) is covered by the IR side creating the method itself.
+- `ClassProcessor` (IR) fills the bodies (reading the backing fields), adds `init` blocks that call them
+  (constructor properties: right after the constructor properties; body properties: at the end of the class;
+  classes without a primary constructor: at the end of each constructor that delegates to the superclass),
+  and appends the calls to serialization's synthetic decoding constructor when it already exists.
+- Constructor `var`s and body `var`s are additionally checked in their setters.

@@ -129,10 +129,43 @@ class FirErrorsTest {
     }
 
     @Test
-    fun `constraint on a property declared in the class body is an error`() {
+    fun `properties without a field are errors`() {
         assertErrorAt(
-            "class A {\n    @field:Range(min = 1) val n: Int = 5\n}",
-            line = 2, column = 5, text = "only supported on primary constructor parameters",
+            "class A {\n    @Range(min = 1) val computed: Int get() = 5\n}",
+            line = 2, column = 5, text = "has no backing field",
+        )
+        assertErrorAt(
+            "class A {\n    @Positive val lazyValue: Int by lazy { 5 }\n}",
+            line = 2, column = 5, text = "delegated property has no field",
+        )
+        assertErrorAt(
+            "@Positive val topLevel: Int = 5",
+            line = 1, column = 1, text = "not top-level ones",
+        )
+        assertErrorAt(
+            "abstract class A {\n    @field:Positive abstract val n: Int\n}",
+            line = 2, column = 5, text = "has no backing field",
+        )
+    }
+
+    @Test
+    fun `body properties with a field are valid targets`() {
+        Harness.compileOk(
+            """
+            class A {
+                @Range(min = 1) val withInitializer: Int = 5
+                @field:Size(max = 3) var tags: List<String> = emptyList()
+                @NotBlank lateinit var name: String
+            }
+            """.trimIndent(),
+        )
+    }
+
+    @Test
+    fun `a wrong type on a body property is reported at the annotation`() {
+        assertErrorAt(
+            "class A {\n    @Pattern(\"a\") val n: Int = 5\n}",
+            line = 2, column = 5, text = "@Pattern applies to String or CharSequence",
         )
     }
 

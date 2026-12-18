@@ -62,17 +62,36 @@ Reflection costs runtime speed and runs too late, after the object already exist
 
 ```kotlin
 class User(val age: Int) {
-    init {
-        checkRange("User", "age", "", age, 18, 150) // throws ValidationException on violation
+    private fun `$validateConstructorProperties`() {
+        checkRange("User", "age", "", this.age, 18, 150)   // throws ValidationException on violation
     }
+    init { this.`$validateConstructorProperties`() }       // right after the constructor properties
 }
 ```
 
-For property parameters the check is one synthetic `init {}` block that reads the backing field;
-for plain (non-property) parameters it is a statement right after the `super()` call, before any
-field is assigned. See [`docs/design-notes.md`](docs/design-notes.md) for why (the spike showed
-that kotlinx.serialization's synthetic decoding constructor bypasses the primary constructor,
-and value classes only run `init` blocks).
+The generated code lives **inside the class** (no separate validator class) and is `private`, so only the object
+itself can call it. Like kotlinx.serialization, the work is split in two compiler phases:
+
+- **FIR** declares the private members on every class that has constraints, so they are real members the
+  compiler and tools know about; it also reports the compile errors above.
+- **IR** fills in their bodies and adds the `init` blocks that call them.
+
+Where each kind of value is checked:
+
+| Value | Checked |
+|---|---|
+| constructor `val` / `var` property | by `$validateConstructorProperties`, called from an `init` placed right after the constructor properties, so invalid values never reach the body initializers |
+| plain constructor parameter | first thing in the constructor, before any field is assigned |
+| property declared in the class body | by `$validateBodyProperties`, called from an `init` at the end of the class (the initial value), and by its setter |
+| any `var` | at the start of its setter, so later assignments are checked too |
+| fields assigned by secondary constructors | classes without a primary constructor call the check at the end of each constructor; otherwise the setter / init covers them |
+| function and secondary-constructor parameters | on entry |
+| kotlinx.serialization decoding | the decoding constructor calls the same private methods |
+
+To see the generated code, run `javap -p -c -classpath build/classes/kotlin/main your.package.User`, or use IntelliJ's
+Tools > Kotlin > Show Kotlin Bytecode > Decompile. See [`docs/design-notes.md`](docs/design-notes.md) for why
+(the spike showed that kotlinx.serialization's synthetic decoding constructor bypasses the primary constructor,
+and that value classes only run `init` blocks).
 
 ## Guarantees and limitations
 
@@ -83,7 +102,7 @@ and value classes only run `init` blocks).
   Gson and other deserializers that skip constructors.
 - `null` passes every constraint (constraints describe the value when there is one).
 - Fail-fast: the first violated constraint throws, in parameter then annotation order.
-- Constraints go on constructor and function parameters; properties declared in the class body are a compile error.
+- Constraints go on constructor parameters, class properties that have a backing field (not computed, delegated, extension or top-level ones), and function parameters.
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
 - **Version-locked to Kotlin 2.5.x**, and JVM-only (the Gradle plugin refuses to apply otherwise).

@@ -19,6 +19,9 @@ import org.jetbrains.kotlin.ir.declarations.IrDeclaration
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrFunction
+import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.builders.declarations.addFunction
+import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.declarations.IrProperty
 import org.jetbrains.kotlin.ir.declarations.IrValueParameter
@@ -94,14 +97,30 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
     }
 }
 
-/** A constructor parameter together with its decoded, de-duplicated constraints. */
+/** A constrained value of a class: a constructor parameter, the property it declares, or a body property. */
 private class ParameterConstraints(
-    val parameter: IrValueParameter,
-    /** The property declared by this parameter, or `null` for a plain parameter. */
+    val name: String,
+    /** The constructor parameter, or `null` for a property declared in the class body. */
+    val parameter: IrValueParameter?,
+    /** The property holding the value, or `null` for a plain (non-property) constructor parameter. */
     val property: IrProperty?,
     val constraints: List<DecodedConstraint>,
 )
 
+/**
+ * Generates, inside the constrained class itself, private methods that hold the checks and `init` blocks
+ * that call them:
+ *
+ * ```kotlin
+ * class User(@Range(min = 18) val age: Int) {
+ *     private fun `$validateConstructorProperties`() { checkRange("User", "age", "", this.age, 18, ...) }
+ *     init { this.`$validateConstructorProperties`() }          // right after the constructor properties
+ *     // properties declared in the body: another private method + an init block at the end of the class
+ * }
+ * ```
+ *
+ * Nothing outside the class can call these methods. `var` properties are also checked in their setters.
+ */
 @OptIn(UnsafeDuringIrConstructionAPI::class)
 private class ClassProcessor(
     private val irClass: IrClass,
@@ -115,33 +134,68 @@ private class ClassProcessor(
 
     fun process() {
         if (irClass.kind == ClassKind.INTERFACE || irClass.kind == ClassKind.ANNOTATION_CLASS) return
-        val primary = irClass.primaryConstructor ?: return
+        generateChecks()
+        fillUnusedGeneratedFunctions()
+    }
+
+    private fun generateChecks() {
         val thisReceiver = irClass.thisReceiver ?: return
-        val parameters = collect(primary)
-        if (parameters.isEmpty()) return
+        val primary = irClass.primaryConstructor
+        val parameters = primary?.let { collectParameters(it) }.orEmpty()
+        val bodyValues = collectBodyProperties(excluded = parameters.mapNotNull { it.property }.toSet())
+        if (parameters.isEmpty() && bodyValues.isEmpty()) return
 
         val (propertyParams, plainParams) = parameters.partition { it.property != null }
 
-        if (plainParams.isNotEmpty()) insertIntoPrimaryConstructor(primary, plainParams)
-        if (propertyParams.isNotEmpty()) {
-            propertyParams.forEach { insertIntoSetter(it) }
-            insertInitBlock(propertyParams, thisReceiver)
-            irClass.declarations.filterIsInstance<IrConstructor>()
-                .filter { it.isSerializationConstructor() }
-                .forEach { appendFieldChecks(it, propertyParams, thisReceiver) }
+        // Plain constructor parameters have no field: check them first thing in the constructor.
+        if (plainParams.isNotEmpty() && primary != null) insertIntoPrimaryConstructor(primary, plainParams)
+        // A `var` is also checked on every later assignment.
+        (propertyParams + bodyValues).forEach { insertIntoSetter(it) }
+
+        val constructorMethod = propertyParams.takeIf { it.isNotEmpty() }
+            ?.let { generateValidateFunction("\$validateConstructorProperties", it) }
+        // A `lateinit` property has no value yet during construction: only its setter checks it.
+        val bodyMethod = bodyValues.filter { it.property?.isLateinit != true }.takeIf { it.isNotEmpty() }
+            ?.let { generateValidateFunction("\$validateBodyProperties", it) }
+
+        if (constructorMethod != null) {
+            val lastConstructorProperty = irClass.declarations.indexOfLast { decl -> propertyParams.any { it.property === decl } }
+            insertInitBlock(constructorMethod, thisReceiver, lastConstructorProperty + 1)
         }
+        if (bodyMethod != null) {
+            if (primary != null) {
+                insertInitBlock(bodyMethod, thisReceiver, irClass.declarations.size)
+            } else {
+                // No primary constructor: the secondary constructors assign the fields, so validate at their end.
+                irClass.declarations.filterIsInstance<IrConstructor>().filter { it.delegatesToSuper() }
+                    .forEach { appendCalls(it, listOf(bodyMethod), thisReceiver) }
+            }
+        }
+        // kotlinx.serialization's decoding constructor, when it already exists (serialization ran first).
+        irClass.declarations.filterIsInstance<IrConstructor>().filter { it.isSerializationConstructor() }
+            .forEach { appendCalls(it, listOfNotNull(constructorMethod, bodyMethod), thisReceiver) }
     }
 
-    private fun collect(primary: IrConstructor): List<ParameterConstraints> {
+    private fun collectParameters(primary: IrConstructor): List<ParameterConstraints> {
         val propertiesByName = irClass.properties.associateBy { it.name }
         return primary.parameters.filter { it.kind == IrParameterKind.Regular }.mapNotNull { parameter ->
             val property = propertiesByName[parameter.name]?.takeIf { it.isInitializedFrom(parameter) }
             val calls: List<IrConstructorCall> =
                 parameter.annotations + property?.annotations.orEmpty() + property?.backingField?.annotations.orEmpty()
-            val constraints = calls.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }
-            if (constraints.isEmpty()) null else ParameterConstraints(parameter, property, constraints)
+            decode(calls)?.let { ParameterConstraints(parameter.name.asString(), parameter, property, it) }
         }
     }
+
+    /** Properties declared in the class body that carry constraints (and have a field to read). */
+    private fun collectBodyProperties(excluded: Set<IrProperty>): List<ParameterConstraints> =
+        irClass.properties.filter { it !in excluded && !it.isFakeOverride && !it.isDelegated && it.backingField != null }
+            .toList().mapNotNull { property ->
+                val calls: List<IrConstructorCall> = property.annotations + property.backingField?.annotations.orEmpty()
+                decode(calls)?.let { ParameterConstraints(property.name.asString(), null, property, it) }
+            }
+
+    private fun decode(calls: List<IrConstructorCall>): List<DecodedConstraint>? =
+        calls.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }.ifEmpty { null }
 
     private fun IrProperty.isInitializedFrom(parameter: IrValueParameter): Boolean {
         val initializer = backingField?.initializer?.expression as? IrGetValue ?: return false
@@ -152,19 +206,26 @@ private class ClassProcessor(
         !isPrimary && parameters.lastOrNull()?.type?.classFqName?.asString() ==
             "kotlinx.serialization.internal.SerializationConstructorMarker"
 
+    /** `true` for a constructor whose delegating call goes to the superclass (not to `this(...)`). */
+    private fun IrConstructor.delegatesToSuper(): Boolean {
+        val call = (body as? IrBlockBody)?.statements?.filterIsInstance<IrDelegatingConstructorCall>()?.firstOrNull() ?: return false
+        return call.symbol.owner.parent != irClass
+    }
+
     private fun insertIntoPrimaryConstructor(primary: IrConstructor, plainParams: List<ParameterConstraints>) {
         val body = primary.body as? IrBlockBody ?: return
         val builder = DeclarationIrBuilder(context, primary.symbol)
         val checks = plainParams.flatMap { entry ->
-            entry.constraints.mapNotNull { checkCall(builder, entry, builder.irGet(entry.parameter), entry.parameter.type, it) }
+            val parameter = entry.parameter ?: return@flatMap emptyList()
+            entry.constraints.mapNotNull { checkCall(builder, entry, builder.irGet(parameter), parameter.type, it) }
         }
         val afterSuper = body.statements.indexOfFirst { it is IrDelegatingConstructorCall || it is IrEnumConstructorCall } + 1
         body.statements.addAll(afterSuper, checks)
     }
 
     /**
-     * A `var` declared by a constructor parameter: check every later assignment too, at the start of its
-     * setter, so the stored value can never become invalid.
+     * A `var` property: check every later assignment too, at the start of its setter, so the stored value
+     * can never become invalid.
      */
     private fun insertIntoSetter(entry: ParameterConstraints) {
         val property = entry.property ?: return
@@ -183,27 +244,54 @@ private class ClassProcessor(
         setter.origin = IrDeclarationOrigin.DEFINED
     }
 
-    private fun insertInitBlock(propertyParams: List<ParameterConstraints>, thisReceiver: IrValueParameter) {
+    /** `private fun $name() { <checks reading the backing fields of this> }` */
+    private fun generateValidateFunction(name: String, values: List<ParameterConstraints>): IrSimpleFunction {
+        // Declared by the FIR extension (like kotlinx.serialization does); add it here only if FIR did not.
+        val function = generatedFunction(name)
+            ?: irClass.addFunction(name, context.irBuiltIns.unitType, visibility = DescriptorVisibilities.PRIVATE)
+        val receiver = function.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
+        val builder = DeclarationIrBuilder(context, function.symbol)
+        val body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET)
+        body.statements.addAll(fieldChecks(builder, values, receiver))
+        function.body = body
+        return function
+    }
+
+    private fun generatedFunction(name: String): IrSimpleFunction? =
+        irClass.declarations.filterIsInstance<IrSimpleFunction>()
+            .firstOrNull { it.name.asString() == name && it.origin is IrDeclarationOrigin.GeneratedByPlugin }
+
+    /** Every method FIR declared needs a body, even if no check ended up in it. */
+    private fun fillUnusedGeneratedFunctions() {
+        irClass.declarations.filterIsInstance<IrSimpleFunction>()
+            .filter { it.origin is IrDeclarationOrigin.GeneratedByPlugin && it.body == null }
+            .filter { it.name.asString() == VALIDATE_CONSTRUCTOR_PROPERTIES || it.name.asString() == VALIDATE_BODY_PROPERTIES }
+            .forEach { it.body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET) }
+    }
+
+    private fun insertInitBlock(method: IrSimpleFunction, thisReceiver: IrValueParameter, index: Int) {
         val initializer = context.irFactory.createAnonymousInitializer(
             UNDEFINED_OFFSET, UNDEFINED_OFFSET, IrDeclarationOrigin.DEFINED, IrAnonymousInitializerSymbolImpl(irClass.symbol), false,
         )
         initializer.parent = irClass
         val builder = DeclarationIrBuilder(context, initializer.symbol)
         val body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET)
-        body.statements.addAll(fieldChecks(builder, propertyParams, thisReceiver))
+        body.statements.add(callMethod(builder, method, thisReceiver))
         initializer.body = body
-        val lastProperty = irClass.declarations.indexOfLast { decl -> propertyParams.any { it.property === decl } }
-        irClass.declarations.add(lastProperty + 1, initializer)
+        irClass.declarations.add(index.coerceAtMost(irClass.declarations.size), initializer)
     }
 
-    private fun appendFieldChecks(constructor: IrConstructor, propertyParams: List<ParameterConstraints>, thisReceiver: IrValueParameter) {
+    private fun appendCalls(constructor: IrConstructor, methods: List<IrSimpleFunction>, thisReceiver: IrValueParameter) {
         val body = constructor.body as? IrBlockBody ?: return
         val builder = DeclarationIrBuilder(context, constructor.symbol)
-        body.statements.addAll(fieldChecks(builder, propertyParams, thisReceiver))
+        methods.forEach { body.statements.add(callMethod(builder, it, thisReceiver)) }
     }
 
-    private fun fieldChecks(builder: IrBuilderWithScope, propertyParams: List<ParameterConstraints>, thisReceiver: IrValueParameter): List<IrStatement> =
-        propertyParams.flatMap { entry ->
+    private fun callMethod(builder: IrBuilderWithScope, method: IrSimpleFunction, thisReceiver: IrValueParameter): IrExpression =
+        builder.irCall(method.symbol).apply { arguments[0] = builder.irGet(thisReceiver) }
+
+    private fun fieldChecks(builder: IrBuilderWithScope, values: List<ParameterConstraints>, thisReceiver: IrValueParameter): List<IrStatement> =
+        values.flatMap { entry ->
             val field = entry.property?.backingField ?: return@flatMap emptyList()
             entry.constraints.mapNotNull { constraint ->
                 checkCall(builder, entry, builder.irGetField(builder.irGet(thisReceiver), field), field.type, constraint)
@@ -216,7 +304,7 @@ private class ClassProcessor(
         value: IrExpression,
         valueType: IrType,
         constraint: DecodedConstraint,
-    ): IrExpression? = emitter.call(builder, displayName, entry.parameter.name.asString(), value, valueType, constraint)
+    ): IrExpression? = emitter.call(builder, displayName, entry.name, value, valueType, constraint)
 }
 
 /**

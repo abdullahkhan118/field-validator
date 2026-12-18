@@ -72,4 +72,14 @@ class ShowcaseTest {
         account.balanceCents = 40
         assertEquals(40, account.balanceCents)
     }
+
+    @Test
+    fun `properties declared in the class body are validated`() {
+        assertEquals(5, Settings("prod", 5).retries)
+        assertEquals("label", field { Settings(" ") })
+        assertEquals("retries", field { Settings("prod", 99) })
+        val settings = Settings("prod")
+        assertEquals("retries", field { settings.retries = 0 })
+        assertEquals(3, settings.retries)
+    }
 }

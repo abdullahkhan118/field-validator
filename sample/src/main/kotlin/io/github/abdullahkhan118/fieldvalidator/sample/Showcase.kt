@@ -67,3 +67,20 @@ fun total(prices: List<Double>): Double {
     fun add(@PositiveOrZero sum: Double, @PositiveOrZero price: Double) = sum + price
     return prices.fold(0.0) { sum, price -> add(sum, price) }
 }
+
+/**
+ * Properties declared in the class body are validated too: their initial value after construction, every
+ * later assignment through the setter, and values assigned by secondary constructors.
+ */
+class Settings {
+    @Range(min = 1, max = 10) var retries: Int = 3
+    @NotBlank val label: String
+
+    constructor(label: String) {
+        this.label = label
+    }
+
+    constructor(label: String, retries: Int) : this(label) {
+        this.retries = retries
+    }
+}

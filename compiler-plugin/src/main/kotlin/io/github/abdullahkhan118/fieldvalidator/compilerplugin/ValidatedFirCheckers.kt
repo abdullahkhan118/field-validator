@@ -25,7 +25,9 @@ import org.jetbrains.kotlin.fir.FirEvaluatorResult
 import org.jetbrains.kotlin.fir.expressions.FirExpressionEvaluator
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrar
+import org.jetbrains.kotlin.fir.declarations.utils.hasBackingField
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
+import org.jetbrains.kotlin.fir.symbols.impl.FirClassSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
 import org.jetbrains.kotlin.descriptors.Modality
@@ -81,8 +83,8 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
             )
             map.put(
                 UNSUPPORTED_CONSTRAINT_TARGET,
-                "Constraints are only supported on primary constructor parameters and on parameters of constructors and functions with a body ({0}). " +
-                    "For a stored value, declare it as a constructor parameter, for example `class A(@Range(min = 1) val x: Int)`.",
+                "Constraints are supported on constructor parameters, class properties with a backing field, and parameters of constructors and functions with a body ({0}). " +
+                    "For example `class A(@Range(min = 1) val x: Int)`.",
                 CommonRenderers.STRING,
             )
         }
@@ -164,8 +166,9 @@ private fun reportUnsupportedTarget(annotations: List<FirAnnotation>, reason: St
 
 /**
  * Properties: a property declared by a primary-constructor parameter is checked like the
- * parameter (this is where `@property:` and `@field:` annotations are visible); any other
- * property carrying a constraint is unsupported.
+ * parameter (this is where `@property:` and `@field:` annotations are visible). A property declared in
+ * the class body is supported when it has a backing field; computed, delegated, extension, top-level
+ * and abstract properties have nothing to check and are reported.
  */
 private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirProperty>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
@@ -178,8 +181,24 @@ private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirPr
         if (kind is KtFakeSourceElementKind.PropertyFromParameter) {
             checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType)
         } else {
-            reportUnsupportedTarget(annotations, "this is a property declared in the class body")
+            val reason = unsupportedPropertyReason(declaration)
+            if (reason == null) {
+                checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType)
+            } else {
+                reportUnsupportedTarget(annotations, reason)
+            }
         }
+    }
+
+    /** `null` if a property declared in a class body can be checked, otherwise why not. */
+    context(context: CheckerContext)
+    private fun unsupportedPropertyReason(property: FirProperty): String? = when {
+        property.isLocal -> "a local variable has no field to check"
+        context.containingDeclarations.lastOrNull() !is FirClassSymbol<*> -> "only properties of a class are supported, not top-level ones"
+        property.delegate != null -> "a delegated property has no field to check"
+        property.receiverParameter != null -> "an extension property has no field to check"
+        !property.symbol.hasBackingField -> "this property has no backing field (it is computed or abstract)"
+        else -> null
     }
 }
 
@@ -228,5 +247,6 @@ class ValidatedFirExtensionRegistrar : FirExtensionRegistrar() {
     override fun ExtensionRegistrarContext.configurePlugin() {
         registerDiagnosticContainers(FirValidationErrors)
         +::ValidatedFirCheckersExtension
+        +::ValidationDeclarationGenerator
     }
 }

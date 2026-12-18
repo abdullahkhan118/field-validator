@@ -41,6 +41,10 @@ fun main() {
     println("withdraw:     " + account.withdraw(300))
     attempt("withdraw -5:  ") { account.withdraw(-5) }
     attempt("local fun:    ") { total(listOf(1.0, -2.0)) }
+    println("settings:     " + Settings("prod", 5).retries)
+    attempt("blank label:  ") { Settings(" ") }
+    attempt("retries 99:   ") { Settings("prod", 99) }
+    attempt("set retries:  ") { Settings("prod").retries = 0 }
     attempt("overdraw:     ") { account.withdraw(5_000) }
     attempt("set balance:  ") { account.balanceCents = -1 }
     println("balance:      " + account.balanceCents + " (unchanged by the rejected assignments)")
