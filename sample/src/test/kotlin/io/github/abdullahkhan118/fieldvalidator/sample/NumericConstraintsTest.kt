@@ -1,7 +1,7 @@
 package io.github.abdullahkhan118.fieldvalidator.sample
 
 import io.github.abdullahkhan118.fieldvalidator.annotations.DecimalRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.OneOfIntegers
+import io.github.abdullahkhan118.fieldvalidator.annotations.OneOf
 import io.github.abdullahkhan118.fieldvalidator.annotations.Range
 import io.github.abdullahkhan118.fieldvalidator.runtime.ValidationException
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 
 data class NumericSample(
     @Range(min = 0L, max = 1_000_000L)
-    @OneOfIntegers(values = [10L, 20L, 30L])
+    @OneOf(integers = [10L, 20L, 30L])
     val population: Long,
 
     @DecimalRange(min = 0.0, max = 1.0)
@@ -23,7 +23,7 @@ data class NumericSample(
     val score: Short,
 
     @Range(min = 0, max = 10)
-    @OneOfIntegers(values = [1, 2, 3])
+    @OneOf(integers = [1, 2, 3])
     val level: Byte,
 )
 
@@ -35,7 +35,7 @@ class NumericConstraintsTest {
     }
 
     @Test
-    fun `long OneOfIntegers rejects values outside the allowed set`() {
+    fun `long OneOf integers reject values outside the allowed set`() {
         val exception = assertThrows(ValidationException::class.java) {
             NumericSample(population = 15L, ratio = 0.5, percent = 50f, score = 80, level = 2)
         }

@@ -9,7 +9,7 @@ import io.github.abdullahkhan118.fieldvalidator.annotations.*
 class User(
     @Pattern("[A-Za-z ]{2,32}") private val name: String,
     @Range(min = 18, max = 150) val age: Int,
-    @OneOf(["ADMIN", "USER"]) val role: String,
+    @OneOf(strings = ["ADMIN", "USER"]) val role: String,
     @Email val email: String,
     @Size(max = 5) val nicknames: List<String>,
 )
@@ -35,7 +35,7 @@ It works, and it is exactly what this plugin generates. What the library adds:
 - constraints are declarative and live next to the property, in one consistent place;
 - consistent failure messages (class, property, constraint) that never contain the value;
 - compile-time checks of the constraints themselves: a regex that does not compile, `min > max`,
-  an empty `@Distinct`, or a numeric constraint on a `String` is a compile error;
+  an empty `@OneOf`, or a numeric constraint on a `String` is a compile error;
 - checks nobody can forget to write, including for `copy()` and deserialization paths.
 
 ## Why a compiler plugin, not KSP or reflection
@@ -52,7 +52,7 @@ Reflection costs runtime speed and runs too late, after the object already exist
  your source                 kotlinc
  ───────────                 ─────────────────────────────────────────────
  @Range(min = 1) val x  ──►  FIR   compile errors at the annotation
-                                    (wrong type, bad regex, min > max, empty @Distinct,
+                                    (wrong type, bad regex, min > max, empty @OneOf,
                                      constraint on an unsupported declaration)
                         ──►  IR    checks inserted into the constructor path
                         ──►  JVM bytecode
@@ -161,9 +161,9 @@ Each annotation takes an optional `message` that replaces the default text.
 | `@Positive` / `@PositiveOrZero` | any number | `> 0` / `>= 0` | `must be positive` |
 | `@Negative` / `@NegativeOrZero` | any number | `< 0` / `<= 0` | `must be negative` |
 | `@NonZero` | any number | `!= 0` | `must not be zero` |
-| `@OneOfIntegers(values)` | `Byte`, `Short`, `Int`, `Long` | value is listed | `must be one of [1, 2, 3]` |
-| `@OneOfDecimals(values)` | `Float`, `Double` | value is listed | `must be one of [0.1, 0.5]` |
-| `@OneOf(values)` | `String` | value is listed (case sensitive) | `must be one of [ADMIN, USER]` |
+| `@OneOf(strings = [...])` | `String` | value is listed (case sensitive) | `must be one of [ADMIN, USER]` |
+| `@OneOf(integers = [...])` | `Byte`, `Short`, `Int`, `Long` | value is listed | `must be one of [1, 2, 3]` |
+| `@OneOf(decimals = [...])` | `Float`, `Double` | value is listed | `must be one of [0.1, 0.5]` |
 | `@Pattern(regex, ignoreCase)` | `String` | the **whole** string matches | `does not match pattern '[a-z]+'` |
 | `@NotBlank` | `String` (non-null) | has a non-whitespace character | `must not be blank` |
 | `@Email` | `String` | looks like `local@domain.tld` | `must be a valid email address` |
@@ -175,8 +175,9 @@ Each annotation takes an optional `message` that replaces the default text.
 | `@Future` / `@FutureOrPresent` | same as `@Past` | after now / at or after now | `must be in the future` |
 
 Notes:
-- **Names:** `@OneOf` was called `@Distinct` in earlier previews (renamed: "distinct" suggests uniqueness), and the six
-  per-type `Range`/`Distinct` packages became one `@Range` (integers) plus `@DecimalRange` (floating point).
+- **Names:** `@OneOf` was called `@Distinct` in earlier previews (renamed: "distinct" suggests uniqueness) and is one
+  annotation with three typed parameters (`strings`, `integers`, `decimals`); give exactly one, matching the property type.
+  The six per-type `Range`/`Distinct` packages became one `@Range` (integers) plus `@DecimalRange` (floating point).
   `@Min` / `@Max` from Jakarta are `@Range(min = ...)` / `@Range(max = ...)`.
 - **Lists of objects:** a `List<User>` needs no cascade annotation, every `User` validates itself when it is built.
   The list itself can carry `@Size`, `@FixedSize` or `@NotEmpty`. Uniqueness is what `Set` is for.

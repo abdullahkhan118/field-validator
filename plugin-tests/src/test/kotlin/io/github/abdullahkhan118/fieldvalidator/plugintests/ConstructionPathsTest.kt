@@ -112,8 +112,8 @@ class ConstructionPathsTest {
             class Opt(
                 @Range(min = 1, max = 3) val a: Int?,
                 @Pattern("[a-z]+") val b: String?,
-                @OneOf(["x", "y"]) val c: String?,
-                @OneOfIntegers([1L]) val d: Long?,
+                @OneOf(strings = ["x", "y"]) val c: String?,
+                @OneOf(integers = [1L]) val d: Long?,
             )
             fun allNull() = Opt(null, null, null, null)
             fun badNonNull() = Opt(9, null, null, null)
@@ -191,7 +191,7 @@ class ConstructionPathsTest {
             class Account(
                 @Pattern("[a-z]+@[a-z]+\\.com") val email: String,
                 @Range(min = 18, max = 150) val age: Int,
-                @OneOf(["ADMIN", "USER"]) val role: String,
+                @OneOf(strings = ["ADMIN", "USER"]) val role: String,
             )
             fun badEmail() = Account("SECRET-VALUE-123", 30, "USER")
             fun badAge() = Account("a@b.com", 424242, "USER")

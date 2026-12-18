@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 A Kotlin compiler plugin that makes invalid objects impossible. Annotate primary-constructor
-parameters with constraint annotations (`@Range`, `@Pattern`, `@Distinct`); the plugin inserts
+parameters with constraint annotations (`@Range`, `@Pattern`, `@OneOf`, ...); the plugin inserts
 the checks into the class's own constructor path at compile time. No reflection, no manual
 `validate()` call, no KSP. Plan and phase history: `PLAN.md`; design findings: `docs/design-notes.md`.
 

@@ -71,19 +71,3 @@ annotation class NegativeOrZero(val message: String = "")
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.SOURCE)
 annotation class NonZero(val message: String = "")
-
-/**
- * The annotated integer (`Byte`, `Short`, `Int` or `Long`) must be one of [values].
- * An empty [values] is a compile error.
- */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
-@Retention(AnnotationRetention.SOURCE)
-annotation class OneOfIntegers(val values: LongArray, val message: String = "")
-
-/**
- * The annotated `Float` or `Double` must be one of [values].
- * An empty [values] is a compile error.
- */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
-@Retention(AnnotationRetention.SOURCE)
-annotation class OneOfDecimals(val values: DoubleArray, val message: String = "")

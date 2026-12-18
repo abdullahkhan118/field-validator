@@ -7,7 +7,6 @@ import io.github.abdullahkhan118.fieldvalidator.annotations.FixedSize
 import io.github.abdullahkhan118.fieldvalidator.annotations.NotBlank
 import io.github.abdullahkhan118.fieldvalidator.annotations.NotEmpty
 import io.github.abdullahkhan118.fieldvalidator.annotations.OneOf
-import io.github.abdullahkhan118.fieldvalidator.annotations.OneOfIntegers
 import io.github.abdullahkhan118.fieldvalidator.annotations.Past
 import io.github.abdullahkhan118.fieldvalidator.annotations.Pattern
 import io.github.abdullahkhan118.fieldvalidator.annotations.Positive
@@ -31,9 +30,9 @@ class Product(
     /** Stock level: whole numbers from zero up. */
     @Range(min = 0) val stock: Int,
     /** Only these star ratings exist. */
-    @OneOfIntegers([1, 2, 3, 4, 5]) val rating: Int,
+    @OneOf(integers = [1, 2, 3, 4, 5]) val rating: Int,
     @Positive val weightGrams: Long,
-    @OneOf(["DRAFT", "PUBLISHED", "ARCHIVED"]) val status: String,
+    @OneOf(strings = ["DRAFT", "PUBLISHED", "ARCHIVED"]) val status: String,
     @Email val supportEmail: String,
     @Past val createdOn: LocalDate,
     @AssertTrue val termsAccepted: Boolean,

@@ -45,7 +45,7 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile) 
         valueType: IrType,
         constraint: DecodedConstraint,
     ): IrExpression? {
-        val function = runtimeFunction(constraint.spec.function, valueType) ?: return null
+        val function = runtimeFunction(constraint.spec.runtimeFunction(constraint.values), valueType) ?: return null
         val extras = constraint.spec.extras(constraint.values)
         val lastParameter = function.owner.parameters.last()
         return builder.irCall(function).apply {

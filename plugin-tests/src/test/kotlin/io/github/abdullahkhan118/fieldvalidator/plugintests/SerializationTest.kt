@@ -17,7 +17,7 @@ class SerializationTest {
         data class User(
             @Pattern("[A-Za-z ]{2,32}") val name: String,
             @Range(min = 18, max = 150) private val age: Int,
-            @OneOf(["ADMIN", "USER"]) val role: String = "USER",
+            @OneOf(strings = ["ADMIN", "USER"]) val role: String = "USER",
         ) { fun age() = age }
 
         fun valid() = Json.decodeFromString<User>(${"\"\"\""}{"name":"Ada Lovelace","age":36}${"\"\"\""})

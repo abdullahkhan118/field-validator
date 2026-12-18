@@ -61,6 +61,20 @@ class FirErrorsTest {
     }
 
     @Test
+    fun `OneOf needs exactly one parameter that matches the property type`() {
+        assertErrorAt("class A(\n    @OneOf(integers = [1, 2]) val s: String,\n)", line = 2, column = 5, text = "@OneOf(integers) applies to Byte, Short, Int or Long")
+        assertErrorAt("class A(\n    @OneOf(strings = [\"a\"]) val n: Int,\n)", line = 2, column = 5, text = "@OneOf(strings) applies to String or CharSequence")
+        assertErrorAt("class A(\n    @OneOf(decimals = [1.5]) val n: Int,\n)", line = 2, column = 5, text = "@OneOf(decimals) applies to Float or Double")
+        assertErrorAt("class A(\n    @OneOf val s: String,\n)", line = 2, column = 5, text = "@OneOf needs exactly one of strings, integers or decimals")
+        assertErrorAt("class A(\n    @OneOf(strings = [\"a\"], integers = [1]) val s: String,\n)", line = 2, column = 5, text = "needs exactly one of")
+    }
+
+    @Test
+    fun `OneOf integers and decimals can be empty-checked too`() {
+        assertErrorAt("class A(\n    @OneOf(decimals = []) val d: Double,\n)", line = 2, column = 5, text = "@OneOf(decimals) needs at least one allowed value")
+    }
+
+    @Test
     fun `NotEmpty and NotBlank reject nullable types`() {
         assertErrorAt("class A(\n    @NotBlank val s: String?,\n)", line = 2, column = 5, text = "@NotBlank contradicts a nullable type")
         assertErrorAt("class A(\n    @NotEmpty val l: List<String>?,\n)", line = 2, column = 5, text = "@NotEmpty contradicts a nullable type")
@@ -117,13 +131,13 @@ class FirErrorsTest {
     }
 
     @Test
-    fun `empty Distinct is an error`() {
+    fun `empty OneOf is an error`() {
         assertErrorAt(
-            "class A(\n    @OneOf(values = []) val s: String,\n)",
+            "class A(\n    @OneOf(strings = []) val s: String,\n)",
             line = 2, column = 5, text = "at least one allowed value",
         )
         assertErrorAt(
-            "class A(\n    @OneOfIntegers(values = []) val n: Int,\n)",
+            "class A(\n    @OneOf(integers = []) val n: Int,\n)",
             line = 2, column = 5, text = "at least one allowed value",
         )
     }

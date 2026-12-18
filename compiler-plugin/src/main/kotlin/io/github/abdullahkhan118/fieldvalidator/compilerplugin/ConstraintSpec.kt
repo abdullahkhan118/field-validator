@@ -72,6 +72,7 @@ internal sealed interface Arg {
 /** The constant arguments of one annotation use; an omitted argument is absent (callers pass the default). */
 internal class AnnotationValues(private val map: Map<String, Any?>) {
     fun has(name: String) = map[name] != null
+    fun isEmptyList(name: String): Boolean = (map[name] as? List<*>)?.isEmpty() == true
     fun long(name: String, default: Long): Long = (map[name] as? Number)?.toLong() ?: default
     fun int(name: String, default: Int): Int = (map[name] as? Number)?.toInt() ?: default
     fun double(name: String, default: Double): Double = (map[name] as? Number)?.toDouble() ?: default
@@ -81,7 +82,6 @@ internal class AnnotationValues(private val map: Map<String, Any?>) {
     fun doubles(name: String): List<Double> = (map[name] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toDouble() }
     fun texts(name: String): List<String> = (map[name] as? List<*>).orEmpty().mapNotNull { it as? String }
     val message: String get() = text("message")
-    val isEmptyArray: Boolean get() = (map["values"] as? List<*>)?.isEmpty() == true
 }
 
 /**
@@ -91,15 +91,25 @@ internal class AnnotationValues(private val map: Map<String, Any?>) {
  */
 internal class ConstraintSpec(
     val annotation: String,
-    val accepts: TypeCategory,
+    private val accepts: TypeCategory,
     /** Name of the overloaded function in the `runtime` package. */
-    val function: String,
+    private val function: String,
+    /** For annotations whose accepted type depends on which argument is used (`@OneOf`). */
+    private val acceptsFor: ((AnnotationValues) -> TypeCategory)? = null,
+    private val functionFor: ((AnnotationValues) -> String)? = null,
+    private val labelFor: ((AnnotationValues) -> String)? = null,
     /** `true` for constraints that contradict a nullable type (NotEmpty, NotBlank). */
     val rejectsNullable: Boolean = false,
     /** Returns an error message if the annotation's own arguments are unusable. */
     val validate: (AnnotationValues) -> String? = { null },
     val extras: (AnnotationValues) -> List<Arg> = { emptyList() },
-)
+) {
+    fun category(values: AnnotationValues): TypeCategory = acceptsFor?.invoke(values) ?: accepts
+    fun runtimeFunction(values: AnnotationValues): String = functionFor?.invoke(values) ?: function
+
+    /** How the annotation is written in messages, e.g. `Range` or `OneOf(integers)`. */
+    fun label(values: AnnotationValues): String = labelFor?.invoke(values) ?: annotation
+}
 
 internal object ConstraintSpecs {
     private fun sign(name: String, mode: Int) =
@@ -108,9 +118,10 @@ internal object ConstraintSpecs {
     private fun temporal(name: String, mode: Int) =
         ConstraintSpec(name, TypeCategory.TEMPORAL, "checkTemporal", extras = { listOf(Arg.Int(mode)) })
 
-    private fun oneOfEmpty(name: String): (AnnotationValues) -> String? = {
-        if (it.isEmptyArray) "@$name needs at least one allowed value, otherwise no value can satisfy it." else null
-    }
+    private val ONE_OF_PARAMETERS = listOf("strings", "integers", "decimals")
+
+    /** Which `@OneOf` parameter was written (the first one if several), or `null` if none. */
+    private fun oneOfKind(values: AnnotationValues): String? = ONE_OF_PARAMETERS.firstOrNull { values.has(it) }
 
     private val all: List<ConstraintSpec> = listOf(
         ConstraintSpec(
@@ -144,21 +155,43 @@ internal object ConstraintSpecs {
         sign("Positive", 0), sign("PositiveOrZero", 1), sign("Negative", 2), sign("NegativeOrZero", 3), sign("NonZero", 4),
         ConstraintSpec(
             "OneOf", TypeCategory.TEXT, "checkOneOf",
-            validate = oneOfEmpty("OneOf"), extras = { listOf(Arg.Texts(it.texts("values"))) },
-        ),
-        ConstraintSpec(
-            "OneOfIntegers", TypeCategory.INTEGRAL, "checkOneOfIntegers",
-            validate = oneOfEmpty("OneOfIntegers"), extras = { listOf(Arg.Longs(it.longs("values"))) },
-        ),
-        ConstraintSpec(
-            "OneOfDecimals", TypeCategory.DECIMAL, "checkOneOfDecimals",
-            validate = oneOfEmpty("OneOfDecimals"), extras = { listOf(Arg.Doubles(it.doubles("values"))) },
+            acceptsFor = {
+                when (oneOfKind(it)) {
+                    "integers" -> TypeCategory.INTEGRAL
+                    "decimals" -> TypeCategory.DECIMAL
+                    else -> TypeCategory.TEXT
+                }
+            },
+            functionFor = {
+                when (oneOfKind(it)) {
+                    "integers" -> "checkOneOfIntegers"
+                    "decimals" -> "checkOneOfDecimals"
+                    else -> "checkOneOf"
+                }
+            },
+            labelFor = { "OneOf(${oneOfKind(it) ?: "..."})" },
+            validate = {
+                val given = ONE_OF_PARAMETERS.filter { name -> it.has(name) }
+                when {
+                    given.size != 1 -> "@OneOf needs exactly one of strings, integers or decimals."
+                    it.isEmptyList(given.single()) ->
+                        "@OneOf(${given.single()}) needs at least one allowed value, otherwise no value can satisfy it."
+                    else -> null
+                }
+            },
+            extras = {
+                when (oneOfKind(it)) {
+                    "integers" -> listOf(Arg.Longs(it.longs("integers")))
+                    "decimals" -> listOf(Arg.Doubles(it.doubles("decimals")))
+                    else -> listOf(Arg.Texts(it.texts("strings")))
+                }
+            },
         ),
         ConstraintSpec(
             "Pattern", TypeCategory.TEXT, "checkPattern",
             validate = {
                 try {
-                    Regex(it.text("regex")).pattern
+                    Regex(it.text("regex")).also { }
                     null
                 } catch (e: java.util.regex.PatternSyntaxException) {
                     "Invalid regular expression: ${e.description ?: "invalid pattern"}"

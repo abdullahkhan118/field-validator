@@ -17,6 +17,6 @@ data class User(
     @field:Range(min = 18, max = 150)
     val age: Int,
 
-    @field:OneOf(values = ["ADMIN", "USER", "GUEST"])
+    @field:OneOf(strings = ["ADMIN", "USER", "GUEST"])
     val role: String,
 )

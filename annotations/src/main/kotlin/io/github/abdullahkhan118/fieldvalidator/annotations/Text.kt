@@ -1,14 +1,33 @@
 package io.github.abdullahkhan118.fieldvalidator.annotations
 
 /**
- * The annotated `String` must be one of [values] (case sensitive). For numbers use [OneOfIntegers] or
- * [OneOfDecimals]. An empty [values] is a compile error.
+ * The annotated value must be one of the listed values. Give exactly one of the three parameters, matching
+ * the property type:
+ *
+ * ```kotlin
+ * @OneOf(strings = ["ADMIN", "USER"]) val role: String
+ * @OneOf(integers = [1, 2, 3, 5, 8]) val level: Int          // Byte, Short, Int or Long
+ * @OneOf(decimals = [0.25, 0.5, 1.0]) val ratio: Double     // Float or Double
+ * ```
+ *
+ * Strings are compared case-sensitively. Giving none, several, or an empty list is a compile error, and so
+ * is using the wrong parameter for the property type.
  *
  * (Called `Distinct` in earlier previews; renamed because "distinct" suggests uniqueness.)
+ *
+ * @property strings the allowed `String` values
+ * @property integers the allowed whole-number values
+ * @property decimals the allowed `Float` / `Double` values
+ * @property message replaces the default text (`must be one of [...]`)
  */
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.SOURCE)
-annotation class OneOf(val values: Array<String>, val message: String = "")
+annotation class OneOf(
+    val strings: Array<String> = [],
+    val integers: LongArray = [],
+    val decimals: DoubleArray = [],
+    val message: String = "",
+)
 
 /**
  * The annotated `String` must fully match [regex] (`Regex.matches`, not a partial find).

@@ -140,15 +140,17 @@ private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinT
         val spec = annotation.specOrNull() ?: return@forEach
         val source = annotation.source ?: return@forEach
 
-        if (!spec.accepts.accepts(facts)) {
-            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE, spec.annotation, spec.accepts.description)
+        val values = annotation.plainValues(session)
+        val category = spec.category(values)
+        if (!category.accepts(facts)) {
+            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE, spec.label(values), category.description)
             return@forEach
         }
         if (spec.rejectsNullable && facts.isNullable) {
             reporter.reportOn(source, FirValidationErrors.NULLABLE_TYPE_NOT_ALLOWED, spec.annotation)
             return@forEach
         }
-        spec.validate(annotation.plainValues(session))?.let {
+        spec.validate(values)?.let {
             reporter.reportOn(source, FirValidationErrors.INVALID_CONSTRAINT_ARGUMENT, it)
         }
     }

@@ -38,7 +38,7 @@ class PatternAndStringDistinctTest {
     fun `string distinct is case sensitive`() {
         val result = Harness.compileOk(
             """
-            class C(@OneOf(["ADMIN", "USER"]) val role: String)
+            class C(@OneOf(strings = ["ADMIN", "USER"]) val role: String)
             fun ok() = C("ADMIN")
             fun lower() = C("admin")
             """.trimIndent(),
@@ -51,7 +51,7 @@ class PatternAndStringDistinctTest {
     fun `several constraints on one property run in declaration order`() {
         val result = Harness.compileOk(
             """
-            class C(@Pattern("[a-z]+", message = "letters only") @OneOf(["abc", "xyz"], message = "unknown code") val s: String)
+            class C(@Pattern("[a-z]+", message = "letters only") @OneOf(strings = ["abc", "xyz"], message = "unknown code") val s: String)
             fun both() = C("123")
             fun second() = C("def")
             fun ok() = C("abc")

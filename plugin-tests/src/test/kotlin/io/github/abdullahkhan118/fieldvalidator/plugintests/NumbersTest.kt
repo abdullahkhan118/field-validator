@@ -65,10 +65,10 @@ class NumbersTest {
 
     @ParameterizedTest
     @MethodSource("integral")
-    fun `OneOfIntegers accepts listed values`(t: NumberType) {
+    fun `OneOf integers accepts listed values`(t: NumberType) {
         val result = Harness.compileOk(
             """
-            class C(@OneOfIntegers([1, 2, 3]) val v: ${t.name})
+            class C(@OneOf(integers = [1, 2, 3]) val v: ${t.name})
             fun good() = C(${t.lit("2")})
             fun bad() = C(${t.lit("4")})
             """.trimIndent(),
@@ -99,10 +99,10 @@ class NumbersTest {
 
     @ParameterizedTest
     @MethodSource("decimal")
-    fun `OneOfDecimals accepts listed values`(t: NumberType) {
+    fun `OneOf decimals accepts listed values`(t: NumberType) {
         val result = Harness.compileOk(
             """
-            class C(@OneOfDecimals([0.1, 0.5]) val v: ${t.name})
+            class C(@OneOf(decimals = [0.1, 0.5]) val v: ${t.name})
             fun good() = C(${t.lit("0.1")})
             fun bad() = C(${t.lit("0.2")})
             """.trimIndent(),
