@@ -65,3 +65,16 @@ resolve it:
 
 You only need to repeat the `publishToMavenLocal` step after changing code in `compiler-plugin`
 or `compiler-plugin-gradle` themselves.
+
+## Roadmap
+
+Planned after v0.1.0 (see `PLAN.md`):
+
+- **Auto-generated tests** for constrained classes: valid instance plus boundary/invalid cases per
+  constraint, asserting `ValidationException`.
+- **Detekt rule** (`:detekt-rules`, repurposed) that flags hardcoded literal arguments violating a
+  class's declared constraints, so problems show up in IntelliJ through detekt.
+- **IntelliJ plugin** (`:intellij-plugin`) with inspections and quick fixes (generate tests,
+  highlight invalid literals).
+- The old detekt type-mismatch rule is being replaced by a compiler (FIR) error, and the KSP
+  `processor` by direct IR insertion into constructors, because KSP cannot add code inside a class.

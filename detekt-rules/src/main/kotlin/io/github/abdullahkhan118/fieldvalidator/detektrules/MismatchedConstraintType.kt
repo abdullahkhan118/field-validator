@@ -53,7 +53,8 @@ private val EXPECTED_TYPE_BY_ANNOTATION_PACKAGE: Map<String, String> = mapOf(
  * of this rule only running when Detekt itself is invoked with type resolution enabled (the
  * Gradle plugin does this automatically for the standard `detekt` task).
  */
-class MismatchedConstraintType(config: Config) : Rule(config), RequiresTypeResolution {
+@RequiresTypeResolution
+class MismatchedConstraintType(config: Config) : Rule(config) {
 
     override val issue = Issue(
         id = javaClass.simpleName,
