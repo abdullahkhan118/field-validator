@@ -28,6 +28,14 @@ import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
 abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     override fun apply(target: Project) {
+        target.extensions.create(FieldValidatorExtension.NAME, FieldValidatorExtension::class.java).apply {
+            // findProperty sees -P, the root gradle.properties and the module's own gradle.properties.
+            requireMessages.convention(
+                target.provider {
+                    target.findProperty(FieldValidatorExtension.REQUIRE_MESSAGES_PROPERTY)?.toString()?.toBoolean() ?: false
+                },
+            )
+        }
         requireIntellijPlugin(target)
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
             verifyKotlinVersion(target)
@@ -99,11 +107,11 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 }
             }
         }
+        val requireMessages = project.extensions.getByType(FieldValidatorExtension::class.java).requireMessages
         return project.provider {
-            if (enabled.get()) {
-                listOf(FilesSubpluginOption("dumpDir", listOf(directory.get().asFile), FilesOptionKind.INTERNAL))
-            } else {
-                emptyList()
+            buildList {
+                if (enabled.get()) add(FilesSubpluginOption("dumpDir", listOf(directory.get().asFile), FilesOptionKind.INTERNAL))
+                if (requireMessages.get()) add(SubpluginOption("requireMessages", "true"))
             }
         }
     }

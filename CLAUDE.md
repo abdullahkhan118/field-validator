@@ -74,7 +74,9 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
 - `GeneratedCodeDumper.kt` / `GeneratedSourceView.kt` write the KSP-style view to `build/generated/field-validator/<compilation>/`
   (`kotlin/` labelled [FIR]/[IR] views, `ir/` raw dumps). The compiler option `dumpDir` comes from the Gradle plugin
   (`fieldvalidator.dumpGeneratedCode`, default true). Keep the views valid Kotlin syntax (a test parses them).
-- `ValidatedFirCheckers.kt` reports compile errors (FIR) with real source locations.
+- `ValidatedFirCheckers.kt` reports compile errors (FIR) with real source locations. Option `requireMessages` (Gradle:
+  `fieldvalidator.requireMessages` property or `fieldValidator { requireMessages }`, per module; `FieldValidatorExtension`)
+  makes a missing `message` an error. The IDE FIR jars read the same option (`IdeFirCompilerPluginRegistrar`).
 - Checks call `runtime/.../Checks.kt` (overloaded per type; the IR picks the overload whose `value`
   parameter accepts the property type, exact nullability first). They are fail-fast, treat `null` as
   valid, and never put the value in messages. `Checks.kt` is GENERATED: edit

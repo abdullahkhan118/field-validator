@@ -1,6 +1,7 @@
 package io.github.abdullahkhan118.fieldvalidator.compilerplugin.ide
 
 import io.github.abdullahkhan118.fieldvalidator.compilerplugin.PLUGIN_ID
+import io.github.abdullahkhan118.fieldvalidator.compilerplugin.REQUIRE_MESSAGES_KEY
 import io.github.abdullahkhan118.fieldvalidator.compilerplugin.ValidatedFirExtensionRegistrar
 import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
@@ -17,6 +18,9 @@ class IdeFirCompilerPluginRegistrar : CompilerPluginRegistrar() {
     override val pluginId: String = PLUGIN_ID
 
     override fun ExtensionStorage.registerExtensions(configuration: CompilerConfiguration) {
-        FirExtensionRegistrarAdapter.registerExtension(ValidatedFirExtensionRegistrar())
+        // The editor passes the module's compiler-plugin options too, so it reports the same errors as the build.
+        FirExtensionRegistrarAdapter.registerExtension(
+            ValidatedFirExtensionRegistrar(requireMessages = configuration.get(REQUIRE_MESSAGES_KEY) ?: false),
+        )
     }
 }

@@ -15,6 +15,7 @@ dependencies {
     // This module does NOT depend on :compiler-plugin, it only needs its Maven coordinates.
     compileOnly(libs.kotlin.gradle.plugin.api)
 
+    testImplementation(libs.kotlin.gradle.plugin.api)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

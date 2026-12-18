@@ -50,6 +50,8 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
         IrGenerationExtension.registerExtension(ValidatedIrGenerationExtension(configuration.get(DUMP_DIR_KEY)))
         // Same idea, for the FIR side: registers our checkers extension so the frontend
         // actually consults it while type-checking every file in the compilation.
-        FirExtensionRegistrarAdapter.registerExtension(ValidatedFirExtensionRegistrar())
+        FirExtensionRegistrarAdapter.registerExtension(
+            ValidatedFirExtensionRegistrar(requireMessages = configuration.get(REQUIRE_MESSAGES_KEY) ?: false),
+        )
     }
 }

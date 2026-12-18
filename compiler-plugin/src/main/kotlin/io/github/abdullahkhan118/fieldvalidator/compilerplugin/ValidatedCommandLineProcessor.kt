@@ -14,9 +14,15 @@ internal const val DUMP_DIR_OPTION = "dumpDir"
 
 internal val DUMP_DIR_KEY: CompilerConfigurationKey<String> = CompilerConfigurationKey.create("field-validator dump directory")
 
+internal const val REQUIRE_MESSAGES_OPTION = "requireMessages"
+
+internal val REQUIRE_MESSAGES_KEY: CompilerConfigurationKey<Boolean> =
+    CompilerConfigurationKey.create("field-validator: every constraint needs a message")
+
 /**
  * Reads the plugin's command-line options (`-P plugin:<id>:dumpDir=<path>`). The Gradle plugin passes
- * `dumpDir` unless `fieldvalidator.dumpGeneratedCode=false`.
+ * `dumpDir` unless `fieldvalidator.dumpGeneratedCode=false`, and `requireMessages=true` when the module requires a
+ * `message` on every constraint (`fieldvalidator.requireMessages` / `fieldValidator { requireMessages }`).
  */
 @OptIn(ExperimentalCompilerApi::class)
 class ValidatedCommandLineProcessor : CommandLineProcessor {
@@ -29,11 +35,18 @@ class ValidatedCommandLineProcessor : CommandLineProcessor {
             description = "Directory to write a readable Kotlin-like listing of the code generated for each constrained class.",
             required = false,
         ),
+        CliOption(
+            optionName = REQUIRE_MESSAGES_OPTION,
+            valueDescription = "true|false",
+            description = "Report a compile error for every constraint annotation without a message.",
+            required = false,
+        ),
     )
 
     override fun processOption(option: AbstractCliOption, value: String, configuration: CompilerConfiguration) {
         when (option.optionName) {
             DUMP_DIR_OPTION -> configuration.put(DUMP_DIR_KEY, value)
+            REQUIRE_MESSAGES_OPTION -> configuration.put(REQUIRE_MESSAGES_KEY, value.toBoolean())
             else -> error("Unknown field-validator option: ${option.optionName}")
         }
     }

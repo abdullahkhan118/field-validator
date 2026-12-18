@@ -63,6 +63,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
     val INVALID_CONSTRAINT_ARGUMENT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val NULLABLE_TYPE_NOT_ALLOWED by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val UNSUPPORTED_CONSTRAINT_TARGET by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val MISSING_CONSTRAINT_MESSAGE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
@@ -85,6 +86,12 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
                 UNSUPPORTED_CONSTRAINT_TARGET,
                 "Constraints are supported on constructor parameters, class properties with a backing field, and parameters of constructors and functions with a body ({0}). " +
                     "For example `class A(@Range(min = 1) val x: Int)`.",
+                CommonRenderers.STRING,
+            )
+            map.put(
+                MISSING_CONSTRAINT_MESSAGE,
+                "@{0} needs a message: this module requires one on every constraint " +
+                    "(fieldvalidator.requireMessages / fieldValidator '{' requireMessages '}'). Add message = \"...\" to it.",
                 CommonRenderers.STRING,
             )
         }
@@ -133,7 +140,7 @@ private fun FirAnnotation.plainValues(session: FirSession): AnnotationValues {
 
 /** Reports every problem with the constraint [annotations] found on a value of type [type]. */
 context(context: CheckerContext, reporter: DiagnosticReporter)
-private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinType) {
+private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinType, requireMessages: Boolean) {
     val session = context.session
     val facts = type.facts(session)
     annotations.forEach { annotation ->
@@ -152,6 +159,9 @@ private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinT
         }
         spec.validate(values)?.let {
             reporter.reportOn(source, FirValidationErrors.INVALID_CONSTRAINT_ARGUMENT, it)
+        }
+        if (requireMessages && values.message.isBlank()) {
+            reporter.reportOn(source, FirValidationErrors.MISSING_CONSTRAINT_MESSAGE, spec.annotation)
         }
     }
 }
@@ -172,7 +182,7 @@ private fun reportUnsupportedTarget(annotations: List<FirAnnotation>, reason: St
  * the class body is supported when it has a backing field; computed, delegated, extension, top-level
  * and abstract properties have nothing to check and are reported.
  */
-private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirProperty>(MppCheckerKind.Common) {
+private class ConstraintAnnotationPropertyChecker(private val requireMessages: Boolean) : FirDeclarationChecker<FirProperty>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirProperty) {
         val annotations = declaration.annotations + declaration.backingField?.annotations.orEmpty()
@@ -181,11 +191,11 @@ private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirPr
         // Generated declarations (copy(), serializers, ...) copy annotations but are not user code.
         if (kind != KtRealSourceElementKind && kind !is KtFakeSourceElementKind.PropertyFromParameter) return
         if (kind is KtFakeSourceElementKind.PropertyFromParameter) {
-            checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType)
+            checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType, requireMessages)
         } else {
             val reason = unsupportedPropertyReason(declaration)
             if (reason == null) {
-                checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType)
+                checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType, requireMessages)
             } else {
                 reportUnsupportedTarget(annotations, reason)
             }
@@ -205,7 +215,7 @@ private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirPr
 }
 
 /** Parameters: allowed on constructors and on functions that have a body to put the check in. */
-private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
+private class ConstraintAnnotationValueParameterChecker(private val requireMessages: Boolean) : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirValueParameter) {
         if (declaration.annotations.none { it.specOrNull() != null }) return
@@ -213,7 +223,7 @@ private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker
         if (declaration.source?.kind != KtRealSourceElementKind) return
         val reason = unsupportedOwnerReason(context.containingDeclarations.lastOrNull())
         if (reason == null) {
-            checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType)
+            checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType, requireMessages)
         } else {
             reportUnsupportedTarget(declaration.annotations, reason)
         }
@@ -234,21 +244,24 @@ private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker
 }
 
 /** Registers both checkers. */
-private object ValidationDeclarationCheckers : DeclarationCheckers() {
-    override val propertyCheckers = setOf(ConstraintAnnotationPropertyChecker)
-    override val valueParameterCheckers = setOf(ConstraintAnnotationValueParameterChecker)
+private class ValidationDeclarationCheckers(requireMessages: Boolean) : DeclarationCheckers() {
+    override val propertyCheckers = setOf(ConstraintAnnotationPropertyChecker(requireMessages))
+    override val valueParameterCheckers = setOf(ConstraintAnnotationValueParameterChecker(requireMessages))
 }
 
 /** Wires [ValidationDeclarationCheckers] into the FIR checker pipeline for this compilation. */
-private class ValidatedFirCheckersExtension(session: FirSession) : FirAdditionalCheckersExtension(session) {
-    override val declarationCheckers: DeclarationCheckers = ValidationDeclarationCheckers
+private class ValidatedFirCheckersExtension(session: FirSession, requireMessages: Boolean) : FirAdditionalCheckersExtension(session) {
+    override val declarationCheckers: DeclarationCheckers = ValidationDeclarationCheckers(requireMessages)
 }
 
-/** The FIR-side registration entry point, analogous to [ValidatedCompilerPluginRegistrar] for IR. */
-class ValidatedFirExtensionRegistrar : FirExtensionRegistrar() {
+/**
+ * The FIR-side registration entry point, analogous to [ValidatedCompilerPluginRegistrar] for IR.
+ * [requireMessages]: every constraint annotation must have a non-blank `message` (off by default).
+ */
+class ValidatedFirExtensionRegistrar(private val requireMessages: Boolean = false) : FirExtensionRegistrar() {
     override fun ExtensionRegistrarContext.configurePlugin() {
         registerDiagnosticContainers(FirValidationErrors)
-        +::ValidatedFirCheckersExtension
+        +{ session: FirSession -> ValidatedFirCheckersExtension(session, requireMessages) }
         +::ValidationDeclarationGenerator
     }
 }

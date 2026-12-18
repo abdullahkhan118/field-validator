@@ -23,7 +23,7 @@ class IdeFirJarTest {
 
     private class Result(val exitCode: ExitCode, val messages: String)
 
-    private fun compile(dir: File, source: String, withPlugin: Boolean = true): Result {
+    private fun compile(dir: File, source: String, withPlugin: Boolean = true, options: List<String> = emptyList()): Result {
         val file = File(dir, "T.kt").apply { writeText(source) }
         val out = ByteArrayOutputStream()
         val args = buildList {
@@ -31,6 +31,7 @@ class IdeFirJarTest {
             add("-classpath"); add(stdlib.absolutePath)
             add("-d"); add(File(dir, "out").absolutePath)
             if (withPlugin) add("-Xplugin=${firJar.absolutePath}")
+            options.forEach { add("-P"); add("plugin:io.github.abdullahkhan118.fieldvalidator.compilerplugin:$it") }
             add(file.absolutePath)
             add(annotationSources.absolutePath)
         }
@@ -102,5 +103,17 @@ class IdeFirJarTest {
         )
         assertEquals(ExitCode.COMPILATION_ERROR, result.exitCode, result.messages)
         assertTrue(result.messages.contains("private"), result.messages)
+    }
+
+    @Test
+    fun `the requireMessages option from the module reaches the editor's checks`(@TempDir dir: File) {
+        val source = imports + "class A(@Range(min = 1) val n: Int, @Email(message = \"Bad email\") val e: String)\n"
+        val strict = compile(dir, source, options = listOf("requireMessages=true"))
+        assertEquals(ExitCode.COMPILATION_ERROR, strict.exitCode, strict.messages)
+        assertTrue(strict.messages.contains("@Range needs a message"), strict.messages)
+        assertFalse(strict.messages.contains("@Email needs a message"), strict.messages)
+
+        val default = compile(File(dir, "default").apply { mkdirs() }, source)
+        assertFalse(default.messages.contains("needs a message"), default.messages)
     }
 }

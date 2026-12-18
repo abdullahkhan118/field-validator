@@ -30,6 +30,8 @@ object Harness {
     private const val PRELUDE = """import io.github.abdullahkhan118.fieldvalidator.annotations.*
 """
 
+    private const val PLUGIN_ID = "io.github.abdullahkhan118.fieldvalidator.compilerplugin"
+
     /** Lines of [PRELUDE] before the snippet starts (the snippet's line 1 is `preludeLineCount() + 1`). */
     fun preludeLineCount(): Int = PRELUDE.count { it == '\n' }
 
@@ -38,13 +40,18 @@ object Harness {
         order: PluginOrder = PluginOrder.OURS_ONLY,
         withPlugin: Boolean = true,
         dumpDir: java.io.File? = null,
+        requireMessages: Boolean = false,
     ): JvmCompilationResult = KotlinCompilation().apply {
         sources = listOf(SourceFile.kotlin("T.kt", PRELUDE + source))
         inheritClassPath = true
         verbose = false
-        if (dumpDir != null) {
+        val options = buildList {
+            if (dumpDir != null) add(PluginOption(PLUGIN_ID, "dumpDir", dumpDir.absolutePath))
+            if (requireMessages) add(PluginOption(PLUGIN_ID, "requireMessages", "true"))
+        }
+        if (options.isNotEmpty()) {
             commandLineProcessors = listOf(ValidatedCommandLineProcessor())
-            pluginOptions = listOf(PluginOption("io.github.abdullahkhan118.fieldvalidator.compilerplugin", "dumpDir", dumpDir.absolutePath))
+            pluginOptions = options
         }
         if (withPlugin) compilerPluginRegistrars = order.registrars() else if (order != PluginOrder.OURS_ONLY) {
             compilerPluginRegistrars = listOf(SerializationComponentRegistrar())

@@ -274,6 +274,35 @@ Notes:
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
 
+### Requiring messages (optional, per module)
+
+Messages are optional: the default text is precise and names the class and property. A team that wants every
+user-facing text written (and translated) deliberately can make `message` required. Then a constraint without a
+non-blank `message` is a compile error at the annotation, in the build and in the editor:
+
+```
+e: User.kt:12:5 @Range needs a message: this module requires one on every constraint (...). Add message = "..." to it.
+```
+
+Turn it on for all modules, for some, or for all but some:
+
+```properties
+# gradle.properties at the root: every module
+fieldvalidator.requireMessages=true
+```
+
+```properties
+# api/gradle.properties: only this module
+fieldvalidator.requireMessages=true
+```
+
+```kotlin
+// build.gradle.kts of one module: always wins over the properties, so it can also turn it off for one module
+fieldValidator {
+    requireMessages.set(false)
+}
+```
+
 ### Setters: a `var` can never hold an invalid value
 
 A constraint on a `var` constructor property is also checked on **every later assignment**, inside or outside the
@@ -402,23 +431,21 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 8. **`BigDecimal` / `BigInteger`** support for `@Range`, `@DecimalRange` and `@Digits`.
 9. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
    guarantee.
-10. **Optional strict messages**: a Gradle option that makes `message` required on every constraint, for teams that
-    want every user-facing text written and translated deliberately. Messages stay optional by default.
 
 **Tooling**
 
-11. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
+10. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
     `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
     [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
-12. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
-13. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+11. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
+12. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-14. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-15. **Java callers**: document and test that Java code goes through the same checked constructors.
-16. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+13. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+14. **Java callers**: document and test that Java code goes through the same checked constructors.
+15. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
