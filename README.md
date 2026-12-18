@@ -188,9 +188,13 @@ Issues and pull requests are welcome. Run `./gradlew build` before submitting; a
 
 ## Releasing
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: build and test, publish all four modules to
-GitHub Packages, and create a GitHub Release with the jars attached. It needs **no secrets**: it uses the
-workflow's built-in `GITHUB_TOKEN` (the workflow requests `packages: write` and `contents: write`).
+To release: bump `fieldvalidator` in `gradle/libs.versions.toml` (and `CHANGELOG.md`) and merge to `main`.
+`.github/workflows/release.yml` runs on every push to `main` and releases only if `v<version>` has no GitHub
+Release yet; otherwise it does nothing. A release builds and tests, publishes all four modules to GitHub
+Packages, and creates the tag and a GitHub Release with the jars attached. Pushing a `v*` tag by hand also
+works, provided it matches the version in the file.
+
+It needs **no secrets** (built-in `GITHUB_TOKEN`) and is free on a public repository with GitHub-hosted runners.
 `./gradlew publishToMavenLocal` checks the artifacts and POM metadata locally.
 Publishing to Maven Central and the Gradle Plugin Portal is still configured
 (`publishLibrariesToMavenCentral`, `publishGradlePlugin`) but not part of the workflow.

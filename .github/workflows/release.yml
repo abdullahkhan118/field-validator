@@ -1,34 +1,74 @@
 name: Release
 
+# Releases happen when the version in gradle/libs.versions.toml (`fieldvalidator`) has no GitHub
+# Release yet: bump it, merge to main, done. Pushing a v* tag by hand also works as a fallback.
 on:
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
-  contents: write   # create the GitHub Release
+  contents: write   # create the GitHub Release (and its tag)
   packages: write   # publish to GitHub Packages
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Work out the version and whether it is already released
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          FILE_VERSION=$(sed -n 's/^fieldvalidator *= *"\(.*\)"/\1/p' gradle/libs.versions.toml)
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            if [[ "$VERSION" != "$FILE_VERSION" ]]; then
+              echo "Tag $GITHUB_REF_NAME does not match fieldvalidator=$FILE_VERSION in libs.versions.toml" >&2
+              exit 1
+            fi
+          else
+            VERSION="$FILE_VERSION"
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released, nothing to do."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Releasing v$VERSION"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
+        if: steps.version.outputs.release == 'true'
         with:
           distribution: zulu
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.release == 'true'
+
       - name: Build and test
+        if: steps.version.outputs.release == 'true'
         run: ./gradlew build
+
       - name: Publish to GitHub Packages
+        if: steps.version.outputs.release == 'true'
         run: ./gradlew publishToGitHubPackages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create the GitHub Release with the jars attached
+
+      - name: Create the GitHub Release (and tag) with the jars attached
+        if: steps.version.outputs.release == 'true'
         run: |
           ./gradlew publishToMavenLocal
-          gh release create "$GITHUB_REF_NAME" --generate-notes \
+          gh release create "v${{ steps.version.outputs.version }}" --target "$GITHUB_SHA" --generate-notes \
             ~/.m2/repository/io/github/abdullahkhan118/fieldvalidator/*/*/*.jar
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
