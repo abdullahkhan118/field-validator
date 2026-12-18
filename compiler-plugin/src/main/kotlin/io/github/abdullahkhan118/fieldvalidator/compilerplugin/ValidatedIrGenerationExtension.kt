@@ -44,6 +44,7 @@ import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 import org.jetbrains.kotlin.ir.types.classFqName
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isMarkedNullable
+import org.jetbrains.kotlin.ir.util.dumpKotlinLike
 import org.jetbrains.kotlin.ir.util.parentClassOrNull
 import org.jetbrains.kotlin.ir.util.primaryConstructor
 import org.jetbrains.kotlin.ir.util.properties
@@ -126,7 +127,7 @@ private class ParameterConstraints(
 @OptIn(UnsafeDuringIrConstructionAPI::class)
 private class ClassProcessor(
     private val irClass: IrClass,
-    file: IrFile,
+    private val file: IrFile,
     private val context: IrPluginContext,
     private val dumper: GeneratedCodeDumper?,
 ) {
@@ -138,11 +139,16 @@ private class ClassProcessor(
     private val displayName: String =
         generateSequence(irClass) { it.parentClassOrNull }.toList().asReversed().joinToString(".") { it.name.asString() }
 
+    /** What this processor added, for the generated-code view (only collected when the dump is enabled). */
+    private val view: ClassView? = dumper?.let {
+        ClassView(file.packageFqName.asString(), displayName, irClass.name.asString(), file.fileEntry.name.substringAfterLast('/'))
+    }
+
     fun process() {
         if (irClass.kind == ClassKind.INTERFACE || irClass.kind == ClassKind.ANNOTATION_CLASS) return
         generateChecks()
         fillUnusedGeneratedFunctions()
-        if (modified) dumper?.dump(irClass)
+        if (modified && view != null) dumper?.dump(irClass, view)
     }
 
     private fun generateChecks() {
@@ -168,11 +174,11 @@ private class ClassProcessor(
 
         if (constructorMethod != null) {
             val lastConstructorProperty = irClass.declarations.indexOfLast { decl -> propertyParams.any { it.property === decl } }
-            insertInitBlock(constructorMethod, thisReceiver, lastConstructorProperty + 1)
+            insertInitBlock(constructorMethod, thisReceiver, lastConstructorProperty + 1, "right after the constructor properties, before the body initializers")
         }
         if (bodyMethod != null) {
             if (primary != null) {
-                insertInitBlock(bodyMethod, thisReceiver, irClass.declarations.size)
+                insertInitBlock(bodyMethod, thisReceiver, irClass.declarations.size, "at the end of the class, after every property initializer and init block")
             } else {
                 // No primary constructor: the secondary constructors assign the fields, so validate at their end.
                 irClass.declarations.filterIsInstance<IrConstructor>().filter { it.delegatesToSuper() }
@@ -229,6 +235,12 @@ private class ClassProcessor(
         }
         val afterSuper = body.statements.indexOfFirst { it is IrDelegatingConstructorCall || it is IrEnumConstructorCall } + 1
         body.statements.addAll(afterSuper, checks)
+        view?.primaryConstructorChecks?.addAll(
+            plainParams.flatMap { entry ->
+                val parameter = entry.parameter ?: return@flatMap emptyList()
+                entry.constraints.mapNotNull { render(entry, it, entry.name, parameter.type) }
+            },
+        )
     }
 
     /**
@@ -247,6 +259,9 @@ private class ClassProcessor(
         }
         if (checks.isEmpty()) return
         body.statements.addAll(0, checks)
+        view?.setters?.add(
+            SetterView(entry.name, valueParameter.type.dumpKotlinLike(), entry.constraints.mapNotNull { render(entry, it, "value", valueParameter.type) }),
+        )
         // The JVM backend replaces calls to *default* accessors with direct field access (also inside the
         // declaring class), which would skip our check. A setter that is no longer "default" is kept.
         setter.origin = IrDeclarationOrigin.DEFINED
@@ -255,8 +270,19 @@ private class ClassProcessor(
     /** `private fun $name() { <checks reading the backing fields of this> }` */
     private fun generateValidateFunction(name: String, values: List<ParameterConstraints>): IrSimpleFunction {
         // Declared by the FIR extension (like kotlinx.serialization does); add it here only if FIR did not.
-        val function = generatedFunction(name)
+        val declaredInFir = generatedFunction(name)
+        val function = declaredInFir
             ?: irClass.addFunction(name, context.irBuiltIns.unitType, visibility = DescriptorVisibilities.PRIVATE)
+        view?.methods?.add(
+            MethodView(
+                name,
+                declaredInFir != null,
+                values.flatMap { entry ->
+                    val field = entry.property?.backingField ?: return@flatMap emptyList()
+                    entry.constraints.mapNotNull { render(entry, it, "this.${entry.name}", field.type) }
+                },
+            ),
+        )
         val receiver = function.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
         val builder = DeclarationIrBuilder(context, function.symbol)
         val body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET)
@@ -277,7 +303,8 @@ private class ClassProcessor(
             .forEach { it.body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET) }
     }
 
-    private fun insertInitBlock(method: IrSimpleFunction, thisReceiver: IrValueParameter, index: Int) {
+    private fun insertInitBlock(method: IrSimpleFunction, thisReceiver: IrValueParameter, index: Int, position: String) {
+        view?.initBlocks?.add(InitView(method.name.asString(), position))
         val initializer = context.irFactory.createAnonymousInitializer(
             UNDEFINED_OFFSET, UNDEFINED_OFFSET, IrDeclarationOrigin.DEFINED, IrAnonymousInitializerSymbolImpl(irClass.symbol), false,
         )
@@ -291,6 +318,15 @@ private class ClassProcessor(
 
     private fun appendCalls(constructor: IrConstructor, methods: List<IrSimpleFunction>, thisReceiver: IrValueParameter) {
         val body = constructor.body as? IrBlockBody ?: return
+        if (methods.isNotEmpty()) {
+            val description = if (constructor.isSerializationConstructor()) {
+                "the kotlinx.serialization decoding constructor"
+            } else {
+                "constructor(" + constructor.parameters.filter { it.kind == IrParameterKind.Regular }
+                    .joinToString { "${it.name.asString()}: ${it.type.dumpKotlinLike()}" } + ")"
+            }
+            view?.constructorCalls?.add(ConstructorCallView(description, methods.map { it.name.asString() }))
+        }
         val builder = DeclarationIrBuilder(context, constructor.symbol)
         methods.forEach { body.statements.add(callMethod(builder, it, thisReceiver)) }
     }
@@ -313,6 +349,9 @@ private class ClassProcessor(
         valueType: IrType,
         constraint: DecodedConstraint,
     ): IrExpression? = emitter.call(builder, displayName, entry.name, value, valueType, constraint)
+
+    private fun render(entry: ParameterConstraints, constraint: DecodedConstraint, valueText: String, valueType: IrType): String? =
+        emitter.render(displayName, entry.name, valueText, valueType, constraint)
 }
 
 /**
@@ -323,7 +362,7 @@ private class ClassProcessor(
 @OptIn(UnsafeDuringIrConstructionAPI::class)
 private class FunctionProcessor(
     private val function: IrFunction,
-    file: IrFile,
+    private val file: IrFile,
     private val context: IrPluginContext,
     private val dumper: GeneratedCodeDumper?,
 ) {
@@ -347,7 +386,22 @@ private class FunctionProcessor(
             0
         }
         body.statements.addAll(index, checks)
-        dumper?.dump(owner, function)
+        if (dumper != null) dumper.dump(file, functionView(owner))
+    }
+
+    private fun functionView(owner: String): FunctionView {
+        val parameters = function.parameters.filter { it.kind == IrParameterKind.Regular }
+        val signature = parameters.joinToString { "${it.name.asString()}: ${it.type.dumpKotlinLike()}" }
+        val checks = parameters.flatMap { parameter ->
+            parameter.annotations.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }.mapNotNull { constraint ->
+                emitter.render(owner, parameter.name.asString(), parameter.name.asString(), parameter.type, constraint)
+            }
+        }
+        return if (function is IrConstructor) {
+            FunctionView("constructor $owner($signature)", null, checks)
+        } else {
+            FunctionView(owner, "fun ${function.name.asString()}($signature): ${function.returnType.dumpKotlinLike()}", checks)
+        }
     }
 
     /** `Class` for a constructor, `Class.function` for a member, `function` for a top-level or local function. */

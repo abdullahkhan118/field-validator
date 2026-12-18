@@ -95,30 +95,55 @@ and that value classes only run `init` blocks).
 
 ### Seeing the generated code
 
-IntelliJ only runs the compiler's frontend (FIR), so the `init` blocks and method bodies, which are added in IR, never
-appear in the editor. To read them, the Gradle plugin writes a listing of every class and function it generated code for to
-`build/field-validator/<compilation>/` (for example `build/field-validator/main/com.example.User.kt.txt`). It is **on by
-default** and is an output of the compile task (cached and restored with it). Turn it off with a Gradle property:
+Like KSP's `build/generated/ksp/`, every build writes what the plugin generated to
+`build/generated/field-validator/<compilation>/`. It is **on by default**, needs no IDE plugin or setting, and the build
+log says where it is:
+
+```
+field-validator: view the generated code in build/generated/field-validator/main/kotlin (6 file(s); disable with -Pfieldvalidator.dumpGeneratedCode=false)
+```
+
+- `kotlin/<package>/<Class>.kt`: a readable Kotlin view of what the plugin added to each class. Every part is labelled
+  **`[FIR]`** (declared by the plugin's frontend extension, the members an IDE running the plugin would show) or
+  **`[IR]`** (added by its backend extension: method bodies, `init` blocks, setter checks, constructor calls).
+- `kotlin/<package>/<SourceFile>Functions.kt`: the checks inserted at the entry of functions and constructors.
+- `ir/<fully.qualified.Class>.ir.txt`: the compiler's raw Kotlin-like dump of the whole class after the plugin ran.
+
+The views are valid Kotlin syntax, so IntelliJ highlights them, but they are not compiled. For example,
+`kotlin/com/example/Settings.kt`:
+
+```kotlin
+class Settings {
+    // [FIR] declared: private fun `$validateBodyProperties`(): Unit
+    // [IR]  body:
+    private fun `$validateBodyProperties`() {
+        checkRange(className = "Settings", property = "retries", message = "", value = this.retries, min = 1L, max = 10L)
+        checkNotBlank(className = "Settings", property = "label", message = "", value = this.label)
+    }
+
+    // [IR] check inserted at the start of the setter: every assignment is validated
+    var retries: Int
+        set(value) {
+            checkRange(className = "Settings", property = "retries", message = "", value = value, min = 1L, max = 10L)
+            field = value
+        }
+
+    // [IR] appended to the end of constructor(label: String):
+    //     `$validateBodyProperties`()
+}
+```
+
+Turn it off with a Gradle property:
 
 ```properties
 # gradle.properties
 fieldvalidator.dumpGeneratedCode=false
 ```
 
-A listing looks like this (the compiler's own Kotlin-like IR dump, for reading rather than compiling):
-
-```kotlin
-class User {
-  init {
-    <this>.$validateConstructorProperties()
-  }
-
-  private fun $validateConstructorProperties() {
-    checkRange(className = "User", property = "age", message = "", value = <this>.#age, min = 18L, max = 150L)
-    ...
-  }
-}
-```
+Why the source editor itself cannot show this: IntelliJ runs only the compiler plugins it bundles (that is how
+kotlinx.serialization's `serializer()` appears without installing anything), and it never builds IR, so method bodies,
+`init` blocks and setter checks are not visible for any compiler plugin. The generated folder is the
+zero-install way to see them.
 
 ## Guarantees and limitations
 

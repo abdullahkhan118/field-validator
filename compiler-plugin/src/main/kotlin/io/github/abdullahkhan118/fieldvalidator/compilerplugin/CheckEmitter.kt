@@ -57,6 +57,45 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile) 
         }
     }
 
+    /**
+     * The same call as [call] would build, as Kotlin source text with the runtime function's parameter names, for
+     * the generated-code view. [valueText] is how the checked value reads in source (`this.age`, `value`, `age`).
+     */
+    fun render(className: String, property: String, valueText: String, valueType: IrType, constraint: DecodedConstraint): String? {
+        val function = runtimeFunction(constraint.spec.runtimeFunction(constraint.values), valueType) ?: return null
+        val names = function.owner.parameters.map { it.name.asString() }
+        val fixed = listOf(
+            GeneratedSourceRenderer.string(className),
+            GeneratedSourceRenderer.string(property),
+            GeneratedSourceRenderer.string(constraint.values.message),
+            valueText,
+        )
+        val named = mutableListOf<String>()
+        fixed.forEachIndexed { index, text -> named += "${names[index]} = $text" }
+        val varargs = mutableListOf<String>()
+        constraint.spec.extras(constraint.values).forEachIndexed { index, arg ->
+            when (arg) {
+                is Arg.Long -> named += "${names[4 + index]} = ${GeneratedSourceRenderer.long(arg.value)}"
+                is Arg.Int -> named += "${names[4 + index]} = ${modeConstant(function.owner.name.asString(), arg.value) ?: GeneratedSourceRenderer.int(arg.value)}"
+                is Arg.Double -> named += "${names[4 + index]} = ${GeneratedSourceRenderer.double(arg.value)}"
+                is Arg.Boolean -> named += "${names[4 + index]} = ${arg.value}"
+                is Arg.Text -> named += "${names[4 + index]} = ${GeneratedSourceRenderer.string(arg.value)}"
+                // A vararg stays positional (all earlier arguments are in position, so this is valid Kotlin).
+                is Arg.Longs -> varargs += arg.values.map { GeneratedSourceRenderer.long(it) }
+                is Arg.Doubles -> varargs += arg.values.map { GeneratedSourceRenderer.double(it) }
+                is Arg.Texts -> varargs += arg.values.map { GeneratedSourceRenderer.string(it) }
+            }
+        }
+        return "${function.owner.name.asString()}(${(named + varargs).joinToString(", ")})"
+    }
+
+    /** `checkSign(mode = 0)` reads as `mode = SIGN_POSITIVE`, using the runtime's own constant names. */
+    private fun modeConstant(function: String, value: Int): String? = when (function) {
+        "checkSign" -> listOf("SIGN_POSITIVE", "SIGN_POSITIVE_OR_ZERO", "SIGN_NEGATIVE", "SIGN_NEGATIVE_OR_ZERO", "SIGN_NON_ZERO")
+        "checkTemporal" -> listOf("TIME_PAST", "TIME_PAST_OR_PRESENT", "TIME_FUTURE", "TIME_FUTURE_OR_PRESENT")
+        else -> null
+    }?.getOrNull(value)
+
     private fun IrBuilderWithScope.argument(arg: Arg, lastParameter: IrValueParameter): IrExpression = when (arg) {
         is Arg.Long -> irLong(arg.value)
         is Arg.Int -> irInt(arg.value)

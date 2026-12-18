@@ -3,6 +3,7 @@ package io.github.abdullahkhan118.fieldvalidator.compilerplugin.gradle
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
+import java.io.File
 import org.jetbrains.kotlin.gradle.dsl.KotlinTopLevelExtensionConfig
 import org.jetbrains.kotlin.gradle.plugin.FilesOptionKind
 import org.jetbrains.kotlin.gradle.plugin.FilesSubpluginOption
@@ -49,19 +50,31 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     /**
      * Passes `dumpDir` so the compiler plugin writes a readable listing of the generated code to
-     * `build/field-validator/<compilation>/`. It is on by default; set `fieldvalidator.dumpGeneratedCode=false`
+     * `build/generated/field-validator/<compilation>/` (like KSP's `build/generated/ksp/`). It is on by default; set `fieldvalidator.dumpGeneratedCode=false`
      * (in `gradle.properties` or with `-P`) to turn it off. The directory is an output of the compile task.
      */
     override fun applyToCompilation(kotlinCompilation: KotlinCompilation<*>): Provider<List<SubpluginOption>> {
         val project = kotlinCompilation.target.project
         verifyKotlinVersion(project)
         val enabled = project.providers.gradleProperty(DUMP_PROPERTY).map { it.toBoolean() }.orElse(true)
-        val directory = project.layout.buildDirectory.dir("field-validator/${kotlinCompilation.name}")
+        val directory = project.layout.buildDirectory.dir("generated/field-validator/${kotlinCompilation.name}")
         // The listing is a real output of the compile task, so it is restored from the build cache, recreated
         // when deleted, and rewritten when the property is toggled.
         kotlinCompilation.compileTaskProvider.configure { task ->
             task.outputs.dir(directory)
             task.inputs.property(DUMP_PROPERTY, enabled)
+            // Point people at the generated code once per real compilation (not on up-to-date builds).
+            val projectDirectory = project.projectDir
+            task.doLast { compileTask ->
+                val root = directory.get().asFile
+                val views = File(root, "kotlin").walkTopDown().count { it.isFile && it.extension == "kt" }
+                if (enabled.get() && views > 0) {
+                    compileTask.logger.lifecycle(
+                        "field-validator: view the generated code in ${root.relativeToOrSelf(projectDirectory)}/kotlin " +
+                            "($views file(s); disable with -P$DUMP_PROPERTY=false)",
+                    )
+                }
+            }
         }
         return project.provider {
             if (enabled.get()) {
