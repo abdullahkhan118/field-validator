@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.0 (2026-12-18, not yet published)
+Releases are versioned automatically with calendar versioning (`YYYY.MM.MICRO`) and each GitHub Release
+carries generated notes: see the [Releases page](https://github.com/abdullahkhan118/field-validator/releases).
 
-First release.
+## Initial feature set (first release)
 
 - Constraint annotations `@Range` (Int, Long, Double, Float, Short, Byte), `@Pattern`, `@Distinct` (String and numeric).
 - Kotlin compiler plugin (Kotlin 2.5.x, JVM) inserting the checks into the constructor path: private
@@ -12,5 +13,5 @@ First release.
   constraint on an unsupported declaration.
 - Gradle plugin `io.github.abdullahkhan118.fieldvalidator` that adds the runtime artifacts and
   refuses to apply on a mismatching Kotlin version.
-- Published to GitHub Packages (and as GitHub Release assets) by a tag-triggered workflow.
+- Published to GitHub Packages and as GitHub Release assets.
 - Replaced the earlier KSP processor; the processor and KotlinPoet are gone.

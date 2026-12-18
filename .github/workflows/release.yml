@@ -1,11 +1,16 @@
 name: Release
 
-# Releases happen when the version in gradle/libs.versions.toml (`fieldvalidator`) has no GitHub
-# Release yet: bump it, merge to main, done. Pushing a v* tag by hand also works as a fallback.
+# Calendar versioning, fully automatic: YYYY.MM.MICRO (UTC), e.g. 2026.12.0, 2026.12.1, 2027.1.0.
+# Every push to main that changes more than docs releases the next version of the current month.
+# The version is computed here and injected into the build; nothing is committed back.
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+  workflow_dispatch:
 
 permissions:
   contents: write   # create the GitHub Release (and its tag)
@@ -21,54 +26,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Work out the version and whether it is already released
+      - name: Compute the next calendar version
         id: version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FILE_VERSION=$(sed -n 's/^fieldvalidator *= *"\(.*\)"/\1/p' gradle/libs.versions.toml)
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-            if [[ "$VERSION" != "$FILE_VERSION" ]]; then
-              echo "Tag $GITHUB_REF_NAME does not match fieldvalidator=$FILE_VERSION in libs.versions.toml" >&2
-              exit 1
-            fi
-          else
-            VERSION="$FILE_VERSION"
-          fi
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "v$VERSION is already released, nothing to do."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Releasing v$VERSION"
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          fi
+          PREFIX=$(date -u +%Y.%-m)                       # 2026.12 (no zero padding)
+          LAST=$(gh release list --limit 200 --json tagName --jq '.[].tagName' \
+            | sed -n "s/^v${PREFIX//./\\.}\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+          MICRO=$(( ${LAST:--1} + 1 ))
+          VERSION="$PREFIX.$MICRO"
+          echo "Releasing v$VERSION (previous micro this month: ${LAST:-none})"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # Single source of truth for the build is the version catalog; override it on the runner only.
+          sed -i "s/^fieldvalidator = \".*\"/fieldvalidator = \"$VERSION\"/" gradle/libs.versions.toml
+          grep '^fieldvalidator' gradle/libs.versions.toml
+          echo "kotlin=$(sed -n 's/^kotlin = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
-        if: steps.version.outputs.release == 'true'
         with:
           distribution: zulu
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.version.outputs.release == 'true'
 
       - name: Build and test
-        if: steps.version.outputs.release == 'true'
         run: ./gradlew build
 
       - name: Publish to GitHub Packages
-        if: steps.version.outputs.release == 'true'
         run: ./gradlew publishToGitHubPackages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create the GitHub Release (and tag) with the jars attached
-        if: steps.version.outputs.release == 'true'
         run: |
           ./gradlew publishToMavenLocal
-          gh release create "v${{ steps.version.outputs.version }}" --target "$GITHUB_SHA" --generate-notes \
+          gh release create "v${{ steps.version.outputs.version }}" --target "$GITHUB_SHA" \
+            --notes "Built for Kotlin ${{ steps.version.outputs.kotlin }} (JVM). Use this exact Kotlin minor version." \
+            --generate-notes \
             ~/.m2/repository/io/github/abdullahkhan118/fieldvalidator/*/*/*.jar
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

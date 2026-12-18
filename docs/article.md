@@ -1,6 +1,6 @@
 # Making invalid objects impossible: a Kotlin compiler plugin, from KSP to IR
 
-*Draft for publication with field-validator 0.1.0.*
+*Draft for publication with the first field-validator release.*
 
 I wanted one guarantee: **an instance of a class can never exist with invalid field values.**
 Not "validate it before saving", not "call `validate()` after construction". Never exist.
@@ -68,15 +68,15 @@ orders, and the sample app tests both application orders through the real Gradle
 
 - `null` passes every constraint: constraints describe the value when there is one.
 - Error messages name class, property and constraint, never the value: values like e-mail addresses are personal data and end up in logs.
-- Fail fast in v0.1.0. `ValidationException` already carries a list, so collecting every violation can come later.
-- Honest limits: Java reflection, `Unsafe`, Gson and other deserializers that skip constructors bypass any constructor check. Compiler plugins are version-locked, so 0.1.0 targets Kotlin 2.5.x, JVM only.
+- Fail fast for now. `ValidationException` already carries a list, so collecting every violation can come later.
+- Honest limits: Java reflection, `Unsafe`, Gson and other deserializers that skip constructors bypass any constructor check. Compiler plugins are version-locked, so each release targets exactly one Kotlin minor (the first: 2.5.x), JVM only.
 
 ## Try it
 
 ```kotlin
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("io.github.abdullahkhan118.fieldvalidator") version "0.1.0"
+    id("io.github.abdullahkhan118.fieldvalidator") version "2026.12.0"
 }
 ```
 
