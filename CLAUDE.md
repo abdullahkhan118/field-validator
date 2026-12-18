@@ -31,6 +31,8 @@ compiler-plugin/        INCLUDED BUILD. FIR checker + IR extension (Kotlin compi
 compiler-plugin-gradle/ INCLUDED BUILD. Gradle plugin; BuildConfig (generated) holds its coordinates
 plugin-tests/           kctfork tests that compile snippets with the plugin and run them
 sample/                 consumer using the real Gradle plugin; end-to-end tests
+intellij-plugin/        STANDALONE build (not in the root build): IntelliJ plugin that opens the generated views
+                        (`./gradlew -p intellij-plugin test buildPlugin`, first run downloads IntelliJ 2025.3)
 detekt-rules/           detekt rule set (kept; to be repurposed, see PLAN.md post-v0.1.0)
 gradle/libs.versions.toml   single version catalog, also imported by the two included builds
 ```

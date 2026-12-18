@@ -1,0 +1,42 @@
+<idea-plugin>
+    <id>io.github.abdullahkhan118.fieldvalidator.intellij</id>
+    <name>field-validator</name>
+    <vendor url="https://github.com/abdullahkhan118/field-validator">Abdullah Khan</vendor>
+    <description><![CDATA[
+    Shows the code that the <a href="https://github.com/abdullahkhan118/field-validator">field-validator</a> Kotlin
+    compiler plugin generates for your classes and functions: the private validation methods it declares (FIR), and
+    the method bodies, <code>init</code> blocks, setter checks and constructor calls it adds (IR).
+    <ul>
+      <li>A gutter icon on every constrained class, function and secondary constructor opens the generated code.</li>
+      <li><b>Code | Show Generated Code (field-validator)</b> does the same for the declaration at the caret.</li>
+      <li>Generated views get a banner explaining which parts come from which compiler phase.</li>
+    </ul>
+    The views are written by the field-validator Gradle plugin on every build, to
+    <code>build/generated/field-validator/</code>.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.jetbrains.kotlin</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <codeInsight.lineMarkerProvider
+            language="kotlin"
+            implementationClass="io.github.abdullahkhan118.fieldvalidator.intellij.GeneratedCodeLineMarkerProvider"/>
+        <editorNotificationProvider
+            implementation="io.github.abdullahkhan118.fieldvalidator.intellij.GeneratedViewNotificationProvider"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="org.jetbrains.kotlin">
+        <supportsKotlinPluginMode supportsK2="true" supportsK1="false"/>
+    </extensions>
+
+    <actions>
+        <action id="FieldValidator.ShowGeneratedCode"
+                class="io.github.abdullahkhan118.fieldvalidator.intellij.ShowGeneratedCodeAction"
+                text="Show Generated Code (field-validator)"
+                description="Open the code the field-validator compiler plugin generated for the class or function at the caret">
+            <add-to-group group-id="CodeMenu" anchor="last"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

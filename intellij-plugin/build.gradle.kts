@@ -1,0 +1,54 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.intellij.platform)
+}
+
+group = "io.github.abdullahkhan118.fieldvalidator"
+version = libs.versions.fieldvalidator.get()
+
+repositories {
+    mavenCentral()
+    intellijPlatform { defaultRepositories() }
+}
+
+dependencies {
+    intellijPlatform {
+        intellijIdea(libs.versions.intellij.ide.get())
+        bundledPlugin("org.jetbrains.kotlin")
+        testFramework(TestFrameworkType.Platform)
+    }
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.opentest4j:opentest4j:1.3.0")
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_21)
+        // Only use standard-library API that the oldest supported IDE (2025.3) already bundles.
+        apiVersion.set(KotlinVersion.KOTLIN_2_2)
+        languageVersion.set(KotlinVersion.KOTLIN_2_2)
+    }
+}
+
+intellijPlatform {
+    instrumentCode = false
+    pluginConfiguration {
+        id = "io.github.abdullahkhan118.fieldvalidator.intellij"
+        name = "field-validator"
+        version = project.version.toString()
+        ideaVersion {
+            sinceBuild = "253"
+            untilBuild = provider { null }
+        }
+    }
+}
+
+tasks.test {
+    // The Kotlin plugin only runs in K2 mode on the supported IDEs.
+    systemProperty("idea.kotlin.plugin.use.k2", "true")
+}

@@ -9,6 +9,9 @@ junit = "6.1.3"
 detekt = "1.23.8"
 kctfork = "0.16.0"
 buildconfig = "6.1.2"
+intellij-platform = "2.20.1"
+# Oldest IntelliJ IDEA the IDE plugin supports (first K2-only release line).
+intellij-ide = "2025.3.6.4"
 maven-publish = "0.37.0"
 plugin-publish = "2.2.1"
 
@@ -29,3 +32,4 @@ detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 buildconfig = { id = "com.github.gmazzo.buildconfig", version.ref = "buildconfig" }
 maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "maven-publish" }
 plugin-publish = { id = "com.gradle.plugin-publish", version.ref = "plugin-publish" }
+intellij-platform = { id = "org.jetbrains.intellij.platform", version.ref = "intellij-platform" }

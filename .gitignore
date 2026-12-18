@@ -43,3 +43,6 @@ build/
 # JVM heap dumps (Gradle daemon is configured with HeapDumpOnOutOfMemoryError)
 *.hprof
 java_pid*
+
+# IntelliJ Platform Gradle Plugin local cache
+.intellijPlatform/
