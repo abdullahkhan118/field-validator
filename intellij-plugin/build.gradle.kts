@@ -1,3 +1,5 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
@@ -8,7 +10,11 @@ plugins {
 }
 
 group = "io.github.abdullahkhan118.fieldvalidator"
-version = libs.versions.fieldvalidator.get()
+// Development builds get a unique version (0.0.0-dev.<yyyyMMddHHmm>) so Settings | Plugins shows which build
+// is installed; releases use the library version as is.
+version = libs.versions.fieldvalidator.get().let { base ->
+    if (base.endsWith("-dev")) "$base." + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmm")) else base
+}
 
 repositories {
     mavenCentral()
@@ -60,6 +66,9 @@ intellijPlatform {
 tasks.withType<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>().configureEach {
     from(firJars) { into(pluginName.map { "$it/fir" }) }
 }
+
+// A stable file name for "Install Plugin from Disk", whatever the version.
+tasks.named<Zip>("buildPlugin") { archiveFileName.set("field-validator-intellij-plugin.zip") }
 
 tasks.test {
     // The Kotlin plugin only runs in K2 mode on the supported IDEs.
