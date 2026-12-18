@@ -29,4 +29,6 @@ tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 tasks.test {
     useJUnitPlatform()
+    // Each test compiles Kotlin in-process; the default 512 MB heap can run out and write a .hprof dump.
+    maxHeapSize = "1g"
 }

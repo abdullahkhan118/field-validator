@@ -39,3 +39,7 @@ build/
 
 # The Gradle wrapper jar must be committed so a fresh clone can build
 !gradle/wrapper/gradle-wrapper.jar
+
+# JVM heap dumps (Gradle daemon is configured with HeapDumpOnOutOfMemoryError)
+*.hprof
+java_pid*
