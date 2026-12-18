@@ -124,12 +124,21 @@ works only if it ships a compatible Kotlin plugin), and a standalone CLI viewer.
 M0 2 days, P1-P3 3-4 days, M1 1 week, M2 3-4 days, M3 1-2 weeks, M4 1 week, M5 1-2 weeks, M6 3-4 days.
 MVP that answers "show me what the library did": **P2 + M0 + M1, about 2 weeks.**
 
-## 10. Decisions needed from the repo owner
+## 10. Decisions
 
-1. Agree with **A first, then B** (recommended), or only A?
-2. OK to extract `constraint-model` as a published artifact (P3)?
-3. Oldest IDE version to support (suggest the first K2-only release, 2025.3, and newer).
-4. A JetBrains Marketplace account for M6 (can wait until M1-M2 are done).
+Answered by the repo owner:
+1. **Approach: A first, then B** (read the build listing first, compute from source later).
+2. **Extract `constraint-model` as a published artifact: yes** (prerequisite P3).
+3. **Oldest supported IDE: 2025.3** (the first K2-only release) and newer.
+4. **JetBrains Marketplace account:** still open; only needed for M6, after the first milestones.
+
+Note on "why does kotlinx.serialization show in the editor without installing anything": the IDE's Kotlin plugin
+ships its own bundled copy of the serialization compiler plugin (like Compose and Parcelize) and enables it when
+the Gradle build applies `kotlin("plugin.serialization")`. It does not load the jar Gradle passes to the compiler.
+Third-party plugins like ours are ignored unless the registry flag
+`kotlin.k2.only.bundled.compiler.plugins.enabled` is turned off, which makes the IDE run our jar against its own
+embedded Kotlin compiler (version mismatch is the risk). Even then only FIR declarations would appear: bodies and
+`init` blocks are IR and stay invisible, as with serialization. M0 tests the flag; the plugin does not depend on it.
 
 ## Sources checked while scoping
 
