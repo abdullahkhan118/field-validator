@@ -1,6 +1,7 @@
 package io.github.abdullahkhan118.fieldvalidator.compilerplugin
 
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.common.lower.DeclarationIrBuilder
 import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
 import org.jetbrains.kotlin.ir.builders.irCall
 import org.jetbrains.kotlin.ir.builders.irInt
@@ -48,12 +49,14 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile) 
         val function = runtimeFunction(constraint.spec.runtimeFunction(constraint.values), valueType) ?: return null
         val extras = constraint.spec.extras(constraint.values)
         val lastParameter = function.owner.parameters.last()
-        return builder.irCall(function).apply {
-            arguments[0] = builder.irString(className)
-            arguments[1] = builder.irString(property)
-            arguments[2] = builder.irString(constraint.values.message)
+        // Build the call at the annotation's source position: stack traces then show the annotation's line.
+        val at = DeclarationIrBuilder(context, builder.scope.scopeOwnerSymbol, constraint.startOffset, constraint.endOffset)
+        return at.irCall(function).apply {
+            arguments[0] = at.irString(className)
+            arguments[1] = at.irString(property)
+            arguments[2] = at.irString(constraint.values.message)
             arguments[3] = value
-            extras.forEachIndexed { index, extra -> arguments[4 + index] = builder.argument(extra, lastParameter) }
+            extras.forEachIndexed { index, extra -> arguments[4 + index] = at.argument(extra, lastParameter) }
         }
     }
 

@@ -9,8 +9,16 @@ import org.jetbrains.kotlin.ir.expressions.IrVararg
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.classFqName
 
-/** One constraint annotation use, decoded from IR. */
-internal class DecodedConstraint(val spec: ConstraintSpec, val values: AnnotationValues)
+/**
+ * One constraint annotation use, decoded from IR. [startOffset] / [endOffset] locate the annotation in the source,
+ * so the code generated for it reports that line in stack traces and the debugger.
+ */
+internal class DecodedConstraint(
+    val spec: ConstraintSpec,
+    val values: AnnotationValues,
+    val startOffset: Int,
+    val endOffset: Int,
+)
 
 /** Decodes a constant annotation argument (a literal, or an array literal of literals). */
 internal fun IrExpression?.constantValue(): Any? = when (this) {
@@ -35,5 +43,5 @@ internal fun IrConstructorCall.toConstraint(): DecodedConstraint? {
     val values = symbol.owner.parameters.mapIndexed { index, parameter ->
         parameter.name.asString() to arguments.getOrNull(index).constantValue()
     }.toMap()
-    return DecodedConstraint(spec, AnnotationValues(values))
+    return DecodedConstraint(spec, AnnotationValues(values), startOffset, endOffset)
 }

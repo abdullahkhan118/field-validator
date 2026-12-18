@@ -145,6 +145,12 @@ kotlinx.serialization's `serializer()` appears without installing anything), and
 `init` blocks and setter checks are not visible for any compiler plugin. The generated folder is the
 zero-install way to see them.
 
+### Failures point at the annotation
+
+The code generated for a constraint is attributed to the annotation's own source line. When a validation fails, the stack
+trace frame (`User.$validateConstructorProperties(User.kt:12)`) is a link IntelliJ makes clickable on its own, and it lands on
+the violated `@Range` line. This needs no plugin or setting. The same line shows in the debugger when you step through a constructor.
+
 ## Guarantees and limitations
 
 - Checked on every normal construction path: primary and secondary constructors, `copy()`,
