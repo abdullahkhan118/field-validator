@@ -1,71 +1,174 @@
 # field-validator
 
-A Kotlin **compiler plugin** that makes invalid objects impossible: constraints declared with
-annotations are checked inside the class's own constructor path. (The full README is rewritten in Phase 5.)
-
-Constrain a class's properties with `@Range` (numeric, one per type:
-`annotations.numeric.{int,long,double,float,short,byte}`), `@Distinct` (`annotations.string` for
-`String` values, `annotations.numeric.*` for numeric ones), or `@Pattern` (`annotations.string`) —
-there's no separate marker annotation to opt the class in; having at least one constrained
-property is itself the signal. Constructing an invalid instance throws immediately, reporting
-only the first violated constraint (fail-fast) — with no explicit `init` block or `validate()`
-call required anywhere in your code, and no way to reach the generated validator except through
-that automatic call (it's generated `private`).
-
-## Modules
-
-- `annotations`: the constraint annotations (`@Range`, `@Pattern`, `@Distinct`)
-- `runtime`: `ValidationResult` / `ValidationError` / `ValidationException` and the check functions the inserted code calls
-- `compiler-plugin`: the Kotlin compiler plugin (FIR checks + IR insertion of the checks into the constructor)
-- `compiler-plugin-gradle`: the Gradle plugin that applies the compiler plugin and adds `annotations` + `runtime`
-- `plugin-tests`: compile-and-run tests for the compiler plugin (kotlin-compile-testing)
-- `sample`: example usage with a `kotlinx.serialization` data class
-- `detekt-rules`: detekt rules (to be repurposed, see Roadmap)
-
-## Usage
+**A Kotlin compiler plugin that makes invalid objects impossible.** Declare constraints with
+annotations; the compiler inserts the checks into the class's own constructor path.
 
 ```kotlin
-@Serializable
-data class User(
-    @field:Pattern(regex = "[A-Za-z ]{2,32}")
-    val name: String,
-
-    @field:Pattern(regex = "[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
-    val email: String,
-
-    @field:Range(min = 0, max = 150)
-    val age: Int,
-
-    @field:Distinct(values = ["ADMIN", "USER", "GUEST"])
-    val role: String,
+class User(
+    @Pattern("[A-Za-z ]{2,32}") private val name: String,
+    @Range(min = 18, max = 150) val age: Int,
+    @Distinct(["ADMIN", "USER"]) val role: String,
 )
 
-// Throws ValidationException on the first violated constraint — no explicit call needed.
-val user = User(name = "Ada Lovelace", email = "ada@example.com", age = 36, role = "ADMIN")
+User("Ada Lovelace", 36, "ADMIN")   // ok
+User("Ada Lovelace", 7, "ADMIN")    // ValidationException: User.age: must be in 18..150
+// copy(), secondary constructors and JSON decoding are checked the same way
 ```
 
-## Build & run
+No `validate()` call to forget, no reflection, no runtime scanning.
 
-No local publishing step is needed. The Gradle plugin (`compiler-plugin-gradle`) is an included
-build resolved through `pluginManagement`, and the compiler plugin (`compiler-plugin`) is an
-included build whose Maven coordinates are substituted with the local source.
+## The problem
+
+An object that exists in an invalid state (a negative age, a malformed e-mail) is a bug waiting
+to surface somewhere far from where the object was created: in a database constraint, in a
+downstream service, in a log line nobody can trace. The cheapest place to stop it is the
+constructor, so that an invalid instance can never be observed by any other code.
+
+## Why not just `require()` in `init`?
+
+It works, and it is exactly what this plugin generates. What the library adds:
+
+- constraints are declarative and live next to the property, in one consistent place;
+- consistent failure messages (class, property, constraint) that never contain the value;
+- compile-time checks of the constraints themselves: a regex that does not compile, `min > max`,
+  an empty `@Distinct`, or a numeric constraint on a `String` is a compile error;
+- checks nobody can forget to write, including for `copy()` and deserialization paths.
+
+## Why a compiler plugin, not KSP or reflection
+
+KSP can only add new files. It cannot put code inside `User`, and the generated `UserValidator`
+cannot read `User`'s private properties. This project's history is the evidence: first a KSP
+processor that generated a validator object, then KSP plus an IR plugin that called it, and
+finally an IR-only plugin that inserts the checks itself (the KSP processor is gone).
+Reflection costs runtime speed and runs too late, after the object already exists.
+
+## How it works
+
+```
+ your source                 kotlinc
+ ───────────                 ─────────────────────────────────────────────
+ @Range(min = 1) val x  ──►  FIR   compile errors at the annotation
+                                    (wrong type, bad regex, min > max, empty @Distinct,
+                                     constraint on an unsupported declaration)
+                        ──►  IR    checks inserted into the constructor path
+                        ──►  JVM bytecode
+```
+
+`class User(@Range(min = 18, max = 150) val age: Int)` behaves exactly as if you had written:
+
+```kotlin
+class User(val age: Int) {
+    init {
+        checkRange("User", "age", "", age, 18, 150) // throws ValidationException on violation
+    }
+}
+```
+
+For property parameters the check is one synthetic `init {}` block that reads the backing field;
+for plain (non-property) parameters it is a statement right after the `super()` call, before any
+field is assigned. See [`docs/design-notes.md`](docs/design-notes.md) for why (the spike showed
+that kotlinx.serialization's synthetic decoding constructor bypasses the primary constructor,
+and value classes only run `init` blocks).
+
+## Guarantees and limitations
+
+- Checked on every normal construction path: primary and secondary constructors, `copy()`,
+  nested/inner/generic/local classes, `@JvmInline value class`, and kotlinx.serialization
+  decoding, whichever order the two compiler plugins run in.
+- **Not** checked: instances created by Java reflection that bypasses constructors, `Unsafe`,
+  Gson and other deserializers that skip constructors.
+- `null` passes every constraint (constraints describe the value when there is one).
+- Fail-fast: the first violated constraint throws, in parameter then annotation order.
+- Checked at construction only: a later assignment to a `var` is not intercepted.
+- Only primary-constructor parameters can carry constraints (body-declared properties are a compile error).
+- Messages contain class, property and constraint, never the value (values are often personal data).
+- Regexes are compiled once per pattern and cached, not once per class in a static field.
+- **Version-locked to Kotlin 2.5.x**, and JVM-only in 0.1.0 (the Gradle plugin refuses to apply otherwise).
+- The IR/FIR compiler APIs are not stable; each new Kotlin release needs a plugin release.
+
+## Compatibility
+
+| field-validator | Kotlin | JDK to build / run | Gradle |
+|---|---|---|---|
+| 0.1.0 | 2.5.x | build on 21, bytecode targets 17 | 9.x |
+
+## Installation
+
+```kotlin
+// build.gradle.kts of a Kotlin/JVM module
+plugins {
+    kotlin("jvm") version "2.5.0"
+    id("io.github.abdullahkhan118.fieldvalidator") version "0.1.0"
+}
+```
+
+The plugin adds `annotations` and `runtime` to `implementation` and the compiler plugin to kotlinc.
+Until 0.1.0 is published to the Gradle Plugin Portal, build from source (below).
+
+## Constraint reference
+
+All annotations go on a **primary-constructor parameter** (also `@property:` / `@field:`).
+
+| Annotation | Package | On | Meaning |
+|---|---|---|---|
+| `@Range(min, max)` | `annotations.numeric.{int,long,double,float,short,byte}` | the matching numeric type | `min <= value <= max`, omitted bound = unbounded, `NaN` fails |
+| `@Distinct(values)` | `annotations.numeric.*` | numeric types | value is one of `values` |
+| `@Distinct(values)` | `annotations.string` | `String` | value is one of `values` (case sensitive) |
+| `@Pattern(regex)` | `annotations.string` | `String` | the **whole** string matches `regex` |
+
+Each takes an optional `message` that replaces the default text:
+
+```kotlin
+@Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
+```
+
+A violation throws `ValidationException`; `exception.result.errors` holds `ValidationError(field, message, className)`.
+
+## Comparison
+
+Verified against their public pages in December 2026:
+
+- **[Jakarta Validation / Hibernate Validator](https://hibernate.org/validator/)** (spec 3.1, Hibernate
+  Validator 9.x): the standard on the JVM, with cross-field rules, groups, custom constraints and
+  framework integration. Better when you need those or run in Spring/Jakarta EE, at the price of reflection at runtime.
+- **[Konform](https://github.com/konform-kt/konform)** (0.11.x): a type-safe, multiplatform DSL for
+  validating data you already have. Better when you need Kotlin Multiplatform, validation separate
+  from the class, or collected errors; it validates after construction.
+- **[Valiktor](https://github.com/valiktor/valiktor)**: a fluent DSL with many built-in constraints;
+  I could not confirm a recent release, so check its activity before adopting it.
+- **[Akkurate](https://github.com/nesk/akkurate)**: a multiplatform DSL that supports async
+  validation; better for multiplatform and suspending checks.
+
+Choose this library when you want the guarantee that *no instance* exists in an invalid state on the JVM.
+
+## Build from source
 
 ```sh
-./gradlew build
-./gradlew :sample:run
+./gradlew build          # no mavenLocal step: both plugins are included builds
+./gradlew :sample:run    # valid object, invalid one, copy(), JSON decoding
 ```
 
-Requires a JDK 21 on the machine (the build uses a Java 21 toolchain and emits Java 17 bytecode).
+Requires a JDK 21 on the machine. Layout and internals: [`CLAUDE.md`](CLAUDE.md), [`docs/design-notes.md`](docs/design-notes.md).
+
+Modules: `annotations`, `runtime`, `compiler-plugin`, `compiler-plugin-gradle`, `plugin-tests`, `sample`,
+`detekt-rules`. The old detekt type-mismatch rule is superseded by the compiler (FIR) error, which is a real
+build error with a source location; the module is kept to be repurposed (see Roadmap).
 
 ## Roadmap
 
-Planned after v0.1.0 (see `PLAN.md`):
+Out of scope for 0.1.0:
 
-- **Auto-generated tests** for constrained classes: valid instance plus boundary/invalid cases per
-  constraint, asserting `ValidationException`.
-- **Detekt rule** (`:detekt-rules`, repurposed) that flags hardcoded literal arguments violating a
-  class's declared constraints, so problems show up in IntelliJ through detekt.
-- **IntelliJ plugin** (`:intellij-plugin`) with inspections and quick fixes (generate tests,
-  highlight invalid literals).
-- The old detekt type-mismatch rule is being replaced by a compiler (FIR) error, and the KSP
-  `processor` by direct IR insertion into constructors, because KSP cannot add code inside a class.
+- collect-all-violations mode, Kotlin Multiplatform targets, custom user-defined constraints,
+  cross-field rules (`endDate > startDate`), validation of properties declared in the class body;
+- **auto-generated tests** for constrained classes (valid instance plus boundary and invalid cases per constraint);
+- a **detekt rule** (repurposed `:detekt-rules`) that flags hardcoded literal arguments violating a class's constraints;
+- an **IntelliJ plugin** with inspections and quick fixes (generate tests, highlight invalid literals).
+
+## Contributing
+
+Issues and pull requests are welcome. Run `./gradlew build` before submitting; add a test in
+`plugin-tests` for any compiler-plugin change. See `CLAUDE.md` for how to add a constraint.
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE).
