@@ -23,10 +23,18 @@ import org.jetbrains.kotlin.psi.KtSecondaryConstructor
 object GeneratedIrHints {
 
     /**
-     * A grey block of [lines] shown below (or, if [above], above) the line containing [offset], indented like the
-     * line of [anchor] plus [extraIndent] spaces.
+     * A block of code [lines] drawn below (or, if [above], above) the line containing [offset], indented like the
+     * line of [anchor] plus [extraIndent] columns, with an explanation shown as a [tooltip] on hover (the way the Kotlin
+     * plugin presents its generated declarations). The lines are plain Kotlin, without comments.
      */
-    data class Hint(val offset: Int, val above: Boolean, val lines: List<String>, val anchor: PsiElement, val extraIndent: Int = 0)
+    data class Hint(
+        val offset: Int,
+        val above: Boolean,
+        val lines: List<String>,
+        val anchor: PsiElement,
+        val tooltip: String,
+        val extraIndent: Int = 0,
+    )
 
     fun collect(file: KtFile): List<Hint> {
         val hints = mutableListOf<Hint>()
@@ -52,24 +60,29 @@ object GeneratedIrHints {
         val hasPrimaryConstructor = declaration.hasPrimaryConstructor() || declaration.secondaryConstructors.isEmpty()
         val hints = mutableListOf<Hint>()
 
-        // Start of the class: plain-parameter checks, then the init block for the constructor properties.
-        val start = mutableListOf<String>()
+        // Members are drawn at member indentation. For a class without a body the Kotlin plugin already draws the
+        // surrounding braces around its own generated block, so no braces are added here.
+        val startOffset = body?.lBrace?.textRange?.endOffset ?: declaration.textRange.endOffset
+
         if (plainParameters.isNotEmpty() && hasPrimaryConstructor) {
-            start += "// field-validator [IR]: first thing in the constructor, before any field is assigned"
-            plainParameters.forEach { start += "//     checks ${it.name}: ${it.constraints().joinToString(" ")}" }
+            hints += Hint(
+                startOffset, false,
+                listOf("constructor(...) {") + plainParameters.map { "    check(${it.name}) // ${it.constraints().joinToString(" ")}" } +
+                    listOf("    // ...then the fields are assigned", "}"),
+                declaration,
+                "field-validator (IR): plain constructor parameters are checked first thing in the constructor, before any field is assigned.",
+                extraIndent = 4,
+            )
         }
         if (propertyParameters.isNotEmpty()) {
-            start += "// field-validator [IR]: runs right after the constructor properties are assigned"
-            start += "init {"
-            start += "    $validate()"
-            start += "}"
-        }
-        if (start.isNotEmpty()) {
-            hints += if (body == null) {
-                Hint(declaration.textRange.endOffset, false, listOf("{") + start.map { "    $it" } + "}", declaration)
-            } else {
-                Hint(body.lBrace?.textRange?.endOffset ?: body.textRange.startOffset, false, start, declaration, extraIndent = 4)
-            }
+            hints += Hint(
+                startOffset, false,
+                listOf("init {", "    $validate()", "}"),
+                declaration,
+                "field-validator (IR): this init block runs right after the constructor properties are assigned and calls " +
+                    "the generated $validate(), so an invalid instance never exists.",
+                extraIndent = 4,
+            )
         }
 
         // Properties declared in the class body: checked after every initializer has run.
@@ -78,19 +91,20 @@ object GeneratedIrHints {
             if (hasPrimaryConstructor) {
                 hints += Hint(
                     body.rBrace?.textRange?.startOffset ?: body.textRange.endOffset, true,
-                    listOf(
-                        "// field-validator [IR]: runs after every property initializer and init block",
-                        "init {",
-                        "    $validateBody()",
-                        "}",
-                    ),
+                    listOf("init {", "    $validateBody()", "}"),
                     declaration,
+                    "field-validator (IR): this init block runs after every property initializer and init block of the class " +
+                        "and calls the generated $validateBody(), which checks the properties declared in the body.",
                     extraIndent = 4,
                 )
             } else {
                 declaration.secondaryConstructors.filter { it.delegatesToSuper() }.forEach { constructor ->
                     val end = constructor.bodyBlockExpression?.rBrace?.textRange?.startOffset ?: constructor.textRange.endOffset
-                    hints += Hint(end, true, listOf("    $validateBody()  // field-validator [IR]: appended to this constructor"), constructor)
+                    hints += Hint(
+                        end, true, listOf("$validateBody()"), constructor,
+                        "field-validator (IR): appended to the end of this constructor, after it has assigned the fields.",
+                        extraIndent = 4,
+                    )
                 }
             }
         }
@@ -99,11 +113,12 @@ object GeneratedIrHints {
         val mutable: List<KtNamedDeclaration> = propertyParameters.filter { it.isMutable } + bodyProperties.filter { it.isVar }
         mutable.forEach { property ->
             val constraints = (property as? KtParameter)?.constraints() ?: (property as KtProperty).constraints()
-            val name = (property as? KtParameter)?.name ?: (property as KtProperty).name
             hints += Hint(
                 property.textRange.endOffset, false,
-                listOf("    set(value) { /* field-validator [IR]: checks $name ${constraints.joinToString(" ")} */ field = value }"),
+                listOf("set(value) {", "    check(value) // ${constraints.joinToString(" ")}", "    field = value", "}"),
                 property,
+                "field-validator (IR): the setter checks every new value before assigning it; a rejected value leaves the old one.",
+                extraIndent = 4,
             )
         }
         return hints
@@ -114,13 +129,13 @@ object GeneratedIrHints {
         if (function is KtNamedFunction && !function.hasBody()) return null
         val parameters = function.valueParameters.filter { it.constraints().isNotEmpty() }
         if (parameters.isEmpty()) return null
-        val lines = listOf("// field-validator [IR]: checked on entry, before the body runs") +
-            parameters.map { "//     ${it.name}: ${it.constraints().joinToString(" ")}" }
+        val lines = parameters.map { "check(${it.name}) // ${it.constraints().joinToString(" ")}" }
+        val tooltip = "field-validator (IR): checked on entry, before any of the body runs."
         val block = function.bodyBlockExpression
         return if (block?.lBrace != null) {
-            Hint(block.lBrace!!.textRange.endOffset, false, lines.map { "    $it" }, function)
+            Hint(block.lBrace!!.textRange.endOffset, false, lines, function, tooltip, extraIndent = 4)
         } else {
-            Hint(function.textRange.endOffset, false, lines, function)
+            Hint(function.textRange.endOffset, false, lines, function, tooltip, extraIndent = 4)
         }
     }
 

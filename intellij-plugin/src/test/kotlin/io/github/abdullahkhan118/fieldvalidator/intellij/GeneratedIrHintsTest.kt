@@ -20,22 +20,15 @@ class GeneratedIrHintsTest : BasePlatformTestCase() {
 
     private fun lineContaining(text: String) = lineOf(myFixture.file.text.indexOf(text))
 
-    fun testClassWithoutBodyGetsTheInitBlockWithBraces() {
+    fun testClassWithoutBodyGetsJustTheInitBlockAtMemberIndentation() {
         val hints = hints("data class User(\n    @Range(min = 18) val age: Int,\n    @Email val email: String,\n)")
         assertEquals(1, hints.size)
         val hint = hints.single()
         assertEquals(myFixture.file.text.length, hint.offset)
-        assertEquals(
-            listOf(
-                "{",
-                "    // field-validator [IR]: runs right after the constructor properties are assigned",
-                "    init {",
-                "        validate()",
-                "    }",
-                "}",
-            ),
-            hint.lines,
-        )
+        // No braces of our own: the Kotlin plugin draws them around its generated block for body-less classes.
+        assertEquals(listOf("init {", "    validate()", "}"), hint.lines)
+        assertEquals(4, hint.extraIndent)
+        assertTrue(hint.tooltip, hint.tooltip.contains("runs right after the constructor properties are assigned"))
     }
 
     fun testClassWithBodyGetsStartAndEndBlocksAndSetterChecks() {
@@ -54,15 +47,16 @@ class GeneratedIrHintsTest : BasePlatformTestCase() {
 
         val end = hints.single { "validateBody()" in it.text() }
         assertTrue("shown above the closing brace", end.above)
-        assertTrue(end.text().contains("runs after every property initializer"))
+        assertEquals(listOf("init {", "    validateBody()", "}"), end.lines)
+        assertTrue(end.tooltip.contains("runs after every property initializer"))
 
         val setter = hints.single { "set(value)" in it.text() }
-        assertTrue(setter.text(), setter.text().contains("checks retries @Range(min = 1, max = 10)"))
+        assertEquals(listOf("set(value) {", "    check(value) // @Range(min = 1, max = 10)", "    field = value", "}"), setter.lines)
     }
 
     fun testUseSiteTargetsAreShownAsTheConstraint() {
         val setter = hints("class A(@field:Range(min = 18) var age: Int)").single { "set(value)" in it.text() }
-        assertTrue(setter.text(), setter.text().contains("checks age @Range(min = 18)"))
+        assertTrue(setter.text(), setter.text().contains("check(value) // @Range(min = 18)"))
     }
 
     fun testOwnValidateFunctionMakesTheGeneratedOneValidateConstraints() {
@@ -78,8 +72,8 @@ class GeneratedIrHintsTest : BasePlatformTestCase() {
 
     fun testPlainParametersAreCheckedFirst() {
         val hint = hints("class Account(@Range(min = 1) amount: Int)").single()
-        assertTrue(hint.text(), hint.text().contains("before any field is assigned"))
-        assertTrue(hint.text(), hint.text().contains("checks amount: @Range(min = 1)"))
+        assertTrue(hint.tooltip, hint.tooltip.contains("before any field is assigned"))
+        assertTrue(hint.text(), hint.text().contains("check(amount) // @Range(min = 1)"))
         assertFalse("no init block without constructor properties", hint.text().contains("init {"))
     }
 
@@ -96,9 +90,9 @@ class GeneratedIrHintsTest : BasePlatformTestCase() {
         assertEquals(2, hints.size)
         val register = hints.first()
         assertEquals(lineContaining("fun register"), lineOf(register.offset))
-        assertTrue(register.text(), register.text().contains("handle: @NotBlank"))
-        assertFalse(register.text().contains("other"))
-        assertTrue(hints.last().text().contains("n: @Positive"))
+        assertEquals(listOf("check(handle) // @NotBlank"), register.lines)
+        assertTrue(register.tooltip.contains("checked on entry"))
+        assertEquals(listOf("check(n) // @Positive"), hints.last().lines)
     }
 
     fun testWithoutPrimaryConstructorTheCallIsShownAtTheEndOfSuperDelegatingConstructors() {
@@ -114,11 +108,22 @@ class GeneratedIrHintsTest : BasePlatformTestCase() {
         val calls = hints.filter { "validateBody()" in it.text() }
         assertEquals("only the constructor that delegates to super", 1, calls.size)
         assertEquals(lineContaining("constructor(name: String)"), lineOf(calls.single().offset))
-        assertTrue(calls.single().text().contains("appended to this constructor"))
+        assertEquals(listOf("validateBody()"), calls.single().lines)
+        assertTrue(calls.single().tooltip.contains("appended to the end of this constructor"))
     }
 
     fun testNothingForUnconstrainedCode() {
         assertEquals(emptyList<GeneratedIrHints.Hint>(), hints("class Plain(val a: Int) { var b = 2 }\nfun f(x: Int) = x"))
+    }
+
+    fun testCodeIsColouredLikeKotlin() {
+        fun keys(line: String) = CodeBlockPresentation.tokens(line).filter { it.first.isNotBlank() }.associate { it.first to it.second }
+        assertEquals(com.intellij.openapi.editor.DefaultLanguageHighlighterColors.KEYWORD, keys("init {")["init"])
+        assertEquals(com.intellij.openapi.editor.DefaultLanguageHighlighterColors.FUNCTION_CALL, keys("    validate()")["validate"])
+        val comment = CodeBlockPresentation.tokens("check(value) // @Range(min = 1)").last()
+        assertEquals("// @Range(min = 1)", comment.first)
+        assertEquals(com.intellij.openapi.editor.DefaultLanguageHighlighterColors.LINE_COMMENT, comment.second)
+        assertEquals("tokens cover the whole line", "    set(value) {", CodeBlockPresentation.tokens("    set(value) {").joinToString("") { it.first })
     }
 
     fun testHintsRenderAsPresentations() {

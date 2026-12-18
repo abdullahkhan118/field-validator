@@ -9,8 +9,8 @@ import com.intellij.codeInsight.hints.NoSettings
 import com.intellij.codeInsight.hints.SettingsKey
 import com.intellij.codeInsight.hints.presentation.InlayPresentation
 import com.intellij.codeInsight.hints.presentation.PresentationFactory
-import com.intellij.codeInsight.hints.presentation.VerticalListInlayPresentation
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.colors.EditorFontType
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import org.jetbrains.kotlin.psi.KtFile
@@ -60,10 +60,12 @@ class GeneratedIrInlayProvider : InlayHintsProvider<NoSettings> {
         val KEY: SettingsKey<NoSettings> = SettingsKey("field.validator.generated.ir")
 
         fun render(factory: PresentationFactory, editor: Editor, hint: GeneratedIrHints.Hint): InlayPresentation {
-            val indent = " ".repeat(indentOf(editor, hint.anchor.textRange.startOffset) + hint.extraIndent)
-            val lines = hint.lines.map { factory.text(it) }
-            val block = factory.roundWithBackground(VerticalListInlayPresentation(lines))
-            return factory.seq(factory.text(indent), block)
+            // Line the code text up with the editor's columns: anchor indentation plus the member indentation.
+            val columns = indentOf(editor, hint.anchor.textRange.startOffset) + hint.extraIndent
+            val spaceWidth = editor.contentComponent.getFontMetrics(editor.colorsScheme.getFont(EditorFontType.PLAIN)).charWidth(' ')
+            val left = (columns * spaceWidth - CodeBlockPresentation.PADDING_X).coerceAtLeast(0)
+            val code = factory.withTooltip(hint.tooltip, CodeBlockPresentation(editor, hint.lines))
+            return factory.inset(code, left = left, right = 0, top = 2, down = 2)
         }
 
         private fun indentOf(editor: Editor, offset: Int): Int {
