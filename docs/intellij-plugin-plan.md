@@ -14,8 +14,9 @@ editor**, because today the generated code exists only inside the compiler.
 | Checks at function and secondary-constructor entry | IR | Never shown. |
 | Compile errors (bad regex, wrong type, `min > max`, ...) | FIR | Not shown live: they appear only when Gradle compiles. |
 
-The Gradle build already writes a readable listing to `build/field-validator/<compilation>/` (branch
-`feature/dump-generated-code`). The plugin turns that into an in-editor experience and fills the gap on live
+The Gradle build already writes the generated code, KSP-style, to `build/generated/field-validator/<compilation>/`:
+readable Kotlin views labelled `[FIR]` / `[IR]` under `kotlin/`, and the compiler's raw dump under `ir/`. That works
+with no install. The plugin turns it into an in-editor experience and fills the gap on live
 diagnostics.
 
 ## 2. Two ways to get the generated code into the IDE
@@ -61,7 +62,7 @@ intellij-plugin    IntelliJ Platform plugin; depends on constraint-model; reads 
    members in the editor? (Community sources only; untested.) If it works it is a free partial win and the plan
    documents it; it never replaces the plugin because IR content is still invisible.
 3. How does a plugin find the build output reliably in Gradle multi-module projects (module -> compilation ->
-   `build/field-validator/<compilation>`)?
+   `build/generated/field-validator/<compilation>`)?
 
 **M1. Show generated code (MVP, approach A).**
 - Gutter icon on every class, constrained property and function that has generated code.
