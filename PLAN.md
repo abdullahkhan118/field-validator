@@ -213,7 +213,13 @@ from KSP to IR". The KSP → IR story and the Phase 2 findings make the best mat
 ## Out of scope for v0.1.0 (put in the README's roadmap)
 
 Collect-all-violations mode, Kotlin Multiplatform targets, custom user-defined constraints,
-cross-field rules (`endDate > startDate`), validation of properties declared in the class body.
+cross-field rules (`endDate > startDate`). (Validation of properties declared in the class body has since been
+done.) The full, prioritized list now lives in the README's Roadmap section.
+
+**Decision (2026-12-19): constraint messages stay optional.** Every constraint has a precise default message
+(`User.age: must be in 18..150`); `message = "..."` overrides it. Requiring it would force boilerplate that is often
+worse than the default. A Gradle option to require messages, for teams that want every text written deliberately,
+is on the roadmap.
 
 ## Post-v0.1.0 additions (added by user, Phase 0)
 

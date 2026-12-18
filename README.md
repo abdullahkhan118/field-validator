@@ -380,13 +380,45 @@ build error with a source location; the module is kept to be repurposed (see Roa
 
 ## Roadmap
 
-Out of scope for now:
+Planned, roughly in priority order. Each item lands on its own small branch.
 
-- collect-all-violations mode, Kotlin Multiplatform targets, custom user-defined constraints,
-  cross-field rules (`endDate > startDate`), validation of properties declared in the class body;
-- **auto-generated tests** for constrained classes (valid instance plus boundary and invalid cases per constraint);
-- a **detekt rule** (`:detekt-rules` is currently an empty rule set; the old type-mismatch rule is superseded by compile errors) that flags hardcoded literal arguments violating a class's constraints;
-- an **IntelliJ plugin** with inspections and quick fixes (generate tests, highlight invalid literals).
+**Distribution**
+
+1. **IntelliJ plugin on the JetBrains Marketplace**, so the required-plugin entry the Gradle plugin writes becomes a
+   one-click install (until then the plugin is installed from disk).
+2. **Maven Central** publishing, so consumers need no extra repository or token (today: GitHub Packages).
+3. **Kotlin version matrix**: CI and a release per supported Kotlin major.minor, since compiler plugins are
+   version-locked.
+
+**Validation**
+
+4. **Per-element constraints** for collections and maps, e.g. `List<@Email String>` (today: constrain the collection,
+   or wrap elements in a value class).
+5. **Cross-field rules** such as `start <= end`, via a class-level annotation or a user `@Check` function that the
+   generated `validate()` calls.
+6. **Custom constraints** defined by users (an annotation plus a check function) without changing the library.
+7. **Collect-all-violations mode**: a generated `validateAll(): ValidationResult` that reports every error (forms,
+   APIs), next to the fail-fast constructor checks.
+8. **`BigDecimal` / `BigInteger`** support for `@Range`, `@DecimalRange` and `@Digits`.
+9. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
+   guarantee.
+10. **Optional strict messages**: a Gradle option that makes `message` required on every constraint, for teams that
+    want every user-facing text written and translated deliberately. Messages stay optional by default.
+
+**Tooling**
+
+11. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
+    `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
+    [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
+12. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
+13. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+    pattern) built from the same constraint table.
+
+**Reach**
+
+14. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+15. **Java callers**: document and test that Java code goes through the same checked constructors.
+16. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
