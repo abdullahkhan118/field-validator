@@ -45,6 +45,20 @@ fun main() {
     attempt("blank label:  ") { Settings(" ") }
     attempt("retries 99:   ") { Settings("prod", 99) }
     attempt("set retries:  ") { Settings("prod").retries = 0 }
+    // Reusable validated types (value classes): the rule is declared once and travels with the type.
+    val customer = Customer(Username("ada_l"), EmailAddress("ada@example.com"), Age(36), CountryCode("GB"))
+    println("customer:     " + customer.username.value + " <" + customer.email.value + ">")
+    println("welcome:      " + sendWelcome(customer.email, customer.username))
+    attempt("bad email:    ") { EmailAddress("ada-at-example") }
+    attempt("bad username: ") { Username("Ada Lovelace") }
+    attempt("age 200:      ") { Age(200) }
+    val order = Order(customer, listOf(OrderLine("book", Quantity(2), Price(12.5))), Percent(10.0))
+    println("order total:  " + order.total)
+    attempt("free item:    ") { OrderLine("book", Quantity(1), Price(0.0)) }
+    attempt("empty order:  ") { Order(customer, emptyList()) }
+    attempt("json email:   ") {
+        json.decodeFromString<Customer>("""{"username":"ada_l","email":"nope","age":36,"country":"GB"}""")
+    }
     attempt("overdraw:     ") { account.withdraw(5_000) }
     attempt("set balance:  ") { account.balanceCents = -1 }
     println("balance:      " + account.balanceCents + " (unchanged by the rejected assignments)")
