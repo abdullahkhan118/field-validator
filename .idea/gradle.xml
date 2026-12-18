@@ -4,6 +4,22 @@
   <component name="GradleSettings">
     <option name="linkedExternalProjectsSettings">
       <GradleProjectSettings>
+        <compositeConfiguration>
+          <compositeBuild compositeDefinitionSource="SCRIPT">
+            <builds>
+              <build path="$PROJECT_DIR$/compiler-plugin" name="compiler-plugin">
+                <projects>
+                  <project path="$PROJECT_DIR$/compiler-plugin" />
+                </projects>
+              </build>
+              <build path="$PROJECT_DIR$/compiler-plugin-gradle" name="compiler-plugin-gradle">
+                <projects>
+                  <project path="$PROJECT_DIR$/compiler-plugin-gradle" />
+                </projects>
+              </build>
+            </builds>
+          </compositeBuild>
+        </compositeConfiguration>
         <option name="externalProjectPath" value="$PROJECT_DIR$" />
         <option name="modules">
           <set>
@@ -12,6 +28,7 @@
             <option value="$PROJECT_DIR$/compiler-plugin" />
             <option value="$PROJECT_DIR$/compiler-plugin-gradle" />
             <option value="$PROJECT_DIR$/detekt-rules" />
+            <option value="$PROJECT_DIR$/plugin-tests" />
             <option value="$PROJECT_DIR$/processor" />
             <option value="$PROJECT_DIR$/runtime" />
             <option value="$PROJECT_DIR$/sample" />

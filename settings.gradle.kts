@@ -1,22 +1,27 @@
 pluginManagement {
+    // The Gradle plugin is built from source, so a fresh clone needs no mavenLocal step.
+    includeBuild("compiler-plugin-gradle")
     repositories {
         gradlePluginPortal()
         mavenCentral()
-        // The `field-validator-plugin` id (applied in sample/build.gradle.kts) is resolved from
-        // here: `:compiler-plugin-gradle` publishes its plugin marker to mavenLocal as part of
-        // the local dev workflow. See .claude/references/compiler-plugins.md for the full story.
-        mavenLocal()
     }
 }
 
+dependencyResolutionManagement {
+    repositories { mavenCentral() }
+}
+
 rootProject.name = "field-validator"
+
+// The compiler plugin jar is resolved by the Gradle plugin through Maven coordinates; including
+// the build lets Gradle substitute those coordinates with the local build.
+includeBuild("compiler-plugin")
 
 include(
     ":annotations",
     ":runtime",
     ":processor",
-    ":compiler-plugin",
-    ":compiler-plugin-gradle",
     ":detekt-rules",
+    ":plugin-tests",
     ":sample",
 )

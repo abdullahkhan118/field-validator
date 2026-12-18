@@ -1,18 +1,26 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("org.jetbrains.kotlin.jvm")
-    id("org.jetbrains.kotlin.plugin.serialization")
-    id("com.google.devtools.ksp")
-    // Injects `<ClassName>Validator.validate(this)` into every @Validated class's constructor.
-    // Requires :compiler-plugin and :compiler-plugin-gradle to have been published to
-    // mavenLocal at least once first — see .claude/references/compiler-plugins.md.
-    id("io.github.abdullahkhan118.fieldvalidator") version "0.1.0"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    // Applies the compiler plugin and adds :annotations + :runtime. Resolved from the included
+    // build (see settings.gradle.kts), no mavenLocal needed.
+    id("io.github.abdullahkhan118.fieldvalidator")
     application
 }
 
+// The plugin adds annotations/runtime by Maven coordinates; map them to this build's projects.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("${project.group}:annotations:${project.version}")).using(project(":annotations"))
+        substitute(module("${project.group}:runtime:${project.version}")).using(project(":runtime"))
+    }
+}
+
 dependencies {
-    implementation(project(":annotations"))
-    implementation(project(":runtime"))
     ksp(project(":processor"))
+    kspTest(project(":processor"))
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit.jupiter)
@@ -25,7 +33,10 @@ application {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 tasks.test {
     useJUnitPlatform()
