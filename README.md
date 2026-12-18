@@ -210,6 +210,12 @@ The **field-validator IntelliJ plugin** puts a gutter icon on every constrained 
 **Code | Show Generated Code (field-validator)**, opens the generated code described in
 [Seeing the generated code](#seeing-the-generated-code).
 
+With the plugin installed, the editor also runs field-validator's frontend (FIR) part, like it runs kotlinx.serialization's:
+the Kotlin plugin's grey "generated declarations" block shows `private fun validate()` inside your class, and constraint
+mistakes (bad regex, wrong type, `min > max`) are underlined while you type. What the backend (IR) adds is drawn by the
+field-validator plugin as grey blocks of its own: `init { validate() }` right after the constructor properties,
+`init { validateBody() }` at the end of the class, the checks in constrained `var` setters and at function entry.
+
 You do not have to look for it: when IntelliJ syncs a project that applies the field-validator Gradle plugin, the Gradle
 plugin lists the IntelliJ plugin under the project's **Required Plugins** (`.idea/externalDependencies.xml`). IntelliJ then
 shows a notification offering to install it with one click. Only that one entry is added to the file, and an existing
