@@ -12,7 +12,7 @@ import java.io.File
 import java.io.PrintStream
 
 /**
- * Runs the real Kotlin 2.4 compiler (the version IntelliJ 2026.3 embeds, plain non-shaded packaging) with the
+ * Runs the real Kotlin 2.4 compiler (for IntelliJ lines whose editor runs Kotlin 2.4, plain non-shaded packaging) with the
  * FIR-only jar as a plugin, exactly what the editor does when FieldValidatorFirPluginProvider hands it the jar.
  */
 class IdeFirJarTest {

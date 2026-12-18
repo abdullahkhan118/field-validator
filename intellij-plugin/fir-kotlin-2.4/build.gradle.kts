@@ -5,7 +5,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
  * The FIR half of field-validator's compiler plugin (declarations + compile errors), built so the IntelliJ
  * editor can run it, the way it runs kotlinx.serialization's FIR extension:
  * - against the plain `kotlin-compiler` (the IDE does not use the shaded `-embeddable` compiler that Gradle uses),
- * - against the exact Kotlin version embedded in the IDE line (here 2.4.x = IntelliJ 2026.3).
+ * - against the exact Kotlin version embedded in the IDE line (here 2.4.x).
  * The sources are the compiler plugin's own FIR files, copied at build time, so there is one source of truth.
  * The IntelliJ plugin bundles the jar and hands it to the editor (FieldValidatorFirPluginProvider).
  */

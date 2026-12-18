@@ -30,6 +30,7 @@ val firJars by configurations.creating {
 
 dependencies {
     firJars(project(":fir-kotlin-2.4"))
+    firJars(project(":fir-kotlin-2.5"))
     intellijPlatform {
         intellijIdea(libs.versions.intellij.ide.get())
         bundledPlugin("org.jetbrains.kotlin")

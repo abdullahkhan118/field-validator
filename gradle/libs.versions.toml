@@ -12,8 +12,10 @@ buildconfig = "6.1.2"
 intellij-platform = "2.20.1"
 # Oldest IntelliJ IDEA the IDE plugin supports (first K2-only release line).
 intellij-ide = "2025.3.6.4"
-# Kotlin compiler embedded in IntelliJ 2026.3: the editor runs our FIR part against this version.
+# Kotlin compilers embedded in IntelliJ editors (KotlinCompilerVersion in the IDE, e.g. 2.5.0-ij263-59 in 2026.3):
+# the editor runs our FIR part against these. One FIR jar per major.minor, see intellij-plugin/fir-kotlin-*.
 ide-kotlin-k24 = "2.4.10"
+ide-kotlin-k25 = "2.5.0"
 maven-publish = "0.37.0"
 plugin-publish = "2.2.1"
 
@@ -26,6 +28,7 @@ detekt-api = { module = "io.gitlab.arturbosch.detekt:detekt-api", version.ref = 
 detekt-test = { module = "io.gitlab.arturbosch.detekt:detekt-test", version.ref = "detekt" }
 kotlin-serialization-compiler-plugin = { module = "org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable", version.ref = "kotlin" }
 kotlinc-ide-k24 = { module = "org.jetbrains.kotlin:kotlin-compiler", version.ref = "ide-kotlin-k24" }
+kotlinc-ide-k25 = { module = "org.jetbrains.kotlin:kotlin-compiler", version.ref = "ide-kotlin-k25" }
 kctfork-core = { module = "dev.zacsweers.kctfork:core", version.ref = "kctfork" }
 
 [plugins]
