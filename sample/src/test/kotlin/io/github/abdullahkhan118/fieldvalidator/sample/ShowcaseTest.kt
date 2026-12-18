@@ -49,4 +49,17 @@ class ShowcaseTest {
         assertEquals("name", field { Team(" ", listOf(user)) })
         assertEquals("age", field { Team("Engine", listOf(user.copy(age = 5))) })
     }
+
+    @Test
+    fun `function parameters are checked on entry`() {
+        assertEquals("moved 25.0 from a to b", transfer("a", "b", 25.0))
+        assertEquals("to", field { transfer("a", " ", 25.0) })
+        assertEquals("amount", field { transfer("a", "b", 0.0) })
+        val account = Account(100)
+        assertEquals(70, account.withdraw(30))
+        assertEquals("cents", field { account.withdraw(0) })
+        assertEquals(70, account.balanceCents, "an invalid call must not run the body")
+        assertEquals("price", field { total(listOf(1.0, -2.0)) })
+        assertEquals(3.0, total(listOf(1.0, 2.0)))
+    }
 }

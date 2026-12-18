@@ -15,8 +15,10 @@ import org.jetbrains.kotlin.ir.builders.irShort
 import org.jetbrains.kotlin.ir.builders.irString
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrConstructor
+import org.jetbrains.kotlin.ir.declarations.IrDeclaration
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.ir.declarations.IrFile
+import org.jetbrains.kotlin.ir.declarations.IrFunction
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.declarations.IrProperty
 import org.jetbrains.kotlin.ir.declarations.IrValueParameter
@@ -81,6 +83,12 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
                     declaration.acceptChildrenVoid(this)
                     ClassProcessor(declaration, file, pluginContext).process()
                 }
+
+                override fun visitFunction(declaration: IrFunction) {
+                    // Local functions and classes declared inside the body are visited first.
+                    declaration.acceptChildrenVoid(this)
+                    FunctionProcessor(declaration, file, pluginContext).process()
+                }
             })
         }
     }
@@ -100,8 +108,7 @@ private class ClassProcessor(
     file: IrFile,
     private val context: IrPluginContext,
 ) {
-    private val finder = context.finderForSource(file)
-    private val builtIns: IrBuiltIns = context.irBuiltIns
+    private val emitter = CheckEmitter(context, file)
 
     private val displayName: String =
         generateSequence(irClass) { it.parentClassOrNull }.toList().asReversed().joinToString(".") { it.name.asString() }
@@ -187,43 +194,54 @@ private class ClassProcessor(
         value: IrExpression,
         valueType: IrType,
         constraint: DecodedConstraint,
-    ): IrExpression? {
-        val function = runtimeFunction(constraint.spec.function, valueType) ?: return null
-        val extras = constraint.spec.extras(constraint.values)
-        val varargParameter = function.owner.parameters.last()
-        return builder.irCall(function).apply {
-            arguments[0] = builder.irString(displayName)
-            arguments[1] = builder.irString(entry.parameter.name.asString())
-            arguments[2] = builder.irString(constraint.values.message)
-            arguments[3] = value
-            extras.forEachIndexed { index, extra ->
-                arguments[4 + index] = builder.argument(extra, varargParameter)
+    ): IrExpression? = emitter.call(builder, displayName, entry.parameter.name.asString(), value, valueType, constraint)
+}
+
+/**
+ * Checks the constraints on the parameters of an ordinary function or secondary constructor right at
+ * its entry, so an invalid argument can never run any of the body. The primary constructor is handled
+ * by [ClassProcessor]; generated functions (`copy()`, serializers, ...) are skipped.
+ */
+@OptIn(UnsafeDuringIrConstructionAPI::class)
+private class FunctionProcessor(
+    private val function: IrFunction,
+    file: IrFile,
+    private val context: IrPluginContext,
+) {
+    private val emitter = CheckEmitter(context, file)
+
+    fun process() {
+        if (function.origin != IrDeclarationOrigin.DEFINED && function.origin != IrDeclarationOrigin.LOCAL_FUNCTION) return
+        if (function is IrConstructor && function.isPrimary) return
+        val body = function.body as? IrBlockBody ?: return
+        val builder = DeclarationIrBuilder(context, function.symbol)
+        val owner = ownerName()
+        val checks = function.parameters.filter { it.kind == IrParameterKind.Regular }.flatMap { parameter ->
+            parameter.annotations.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }.mapNotNull { constraint ->
+                emitter.call(builder, owner, parameter.name.asString(), builder.irGet(parameter), parameter.type, constraint)
             }
         }
-    }
-
-    private fun IrBuilderWithScope.argument(arg: Arg, lastParameter: IrValueParameter): IrExpression = when (arg) {
-        is Arg.Long -> irLong(arg.value)
-        is Arg.Int -> irInt(arg.value)
-        is Arg.Double -> IrConstImpl.double(startOffset, endOffset, builtIns.doubleType, arg.value)
-        is Arg.Boolean -> IrConstImpl.boolean(startOffset, endOffset, builtIns.booleanType, arg.value)
-        is Arg.Text -> irString(arg.value)
-        is Arg.Longs -> vararg(lastParameter, arg.values.map { irLong(it) })
-        is Arg.Doubles -> vararg(lastParameter, arg.values.map { IrConstImpl.double(startOffset, endOffset, builtIns.doubleType, it) })
-        is Arg.Texts -> vararg(lastParameter, arg.values.map { irString(it) })
-    }
-
-    private fun IrBuilderWithScope.vararg(parameter: IrValueParameter, elements: List<IrExpression>): IrExpression =
-        IrVarargImpl(startOffset, endOffset, parameter.type, parameter.varargElementType!!, elements)
-
-    /** Finds the runtime overload whose `value` parameter accepts [valueType] (exact nullability first). */
-    private fun runtimeFunction(name: String, valueType: IrType): IrSimpleFunctionSymbol? {
-        val candidates = finder.findFunctions(CallableId(FqName(RUNTIME_PACKAGE), Name.identifier(name))).filter {
-            val parameterClass = it.owner.parameters.getOrNull(3)?.type?.classOrNull ?: return@filter false
-            valueType.classOrNull == parameterClass || valueType.isSubtypeOfClass(parameterClass)
+        if (checks.isEmpty()) return
+        val index = if (function is IrConstructor) {
+            body.statements.indexOfFirst { it is IrDelegatingConstructorCall || it is IrEnumConstructorCall } + 1
+        } else {
+            0
         }
-        return candidates.firstOrNull { it.owner.parameters[3].type.isMarkedNullable() == valueType.isMarkedNullable() }
-            ?: candidates.firstOrNull { it.owner.parameters[3].type.isMarkedNullable() }
+        body.statements.addAll(index, checks)
+    }
+
+    /** `Class` for a constructor, `Class.function` for a member, `function` for a top-level or local function. */
+    private fun ownerName(): String {
+        val enclosingClass = generateSequence(function.parent) { (it as? IrDeclaration)?.parent }
+            .firstOrNull { it is IrClass } as? IrClass
+        val className = enclosingClass?.let {
+            generateSequence(it) { c -> c.parentClassOrNull }.toList().asReversed().joinToString(".") { c -> c.name.asString() }
+        }
+        return when {
+            function is IrConstructor -> className ?: function.name.asString()
+            className != null && function.parent is IrClass -> "$className.${function.name.asString()}"
+            else -> function.name.asString()
+        }
     }
 }
 

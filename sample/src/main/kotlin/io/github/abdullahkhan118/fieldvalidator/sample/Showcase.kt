@@ -11,6 +11,7 @@ import io.github.abdullahkhan118.fieldvalidator.annotations.OneOfIntegers
 import io.github.abdullahkhan118.fieldvalidator.annotations.Past
 import io.github.abdullahkhan118.fieldvalidator.annotations.Pattern
 import io.github.abdullahkhan118.fieldvalidator.annotations.Positive
+import io.github.abdullahkhan118.fieldvalidator.annotations.PositiveOrZero
 import io.github.abdullahkhan118.fieldvalidator.annotations.Range
 import io.github.abdullahkhan118.fieldvalidator.annotations.Size
 import java.time.LocalDate
@@ -45,3 +46,23 @@ class Team(
     @NotBlank val name: String,
     @NotEmpty @Size(max = 10) val members: List<User>,
 )
+
+/** Constraints on function parameters are checked on entry: an invalid call never runs any of the body. */
+fun transfer(
+    @NotBlank from: String,
+    @NotBlank to: String,
+    @DecimalRange(min = 0.0, minInclusive = false) amount: Double,
+): String = "moved $amount from $from to $to"
+
+class Account(@Range(min = 0) var balanceCents: Long) {
+    fun withdraw(@Positive cents: Long): Long {
+        balanceCents -= cents
+        return balanceCents
+    }
+}
+
+/** Works on local functions too. */
+fun total(prices: List<Double>): Double {
+    fun add(@PositiveOrZero sum: Double, @PositiveOrZero price: Double) = sum + price
+    return prices.fold(0.0) { sum, price -> add(sum, price) }
+}

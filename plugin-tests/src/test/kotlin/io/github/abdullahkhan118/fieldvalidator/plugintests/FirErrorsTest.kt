@@ -137,14 +137,32 @@ class FirErrorsTest {
     }
 
     @Test
-    fun `constraint on a function or secondary constructor parameter is an error`() {
+    fun `constraint on an abstract or interface function parameter is an error`() {
         assertErrorAt(
-            "fun f(@Range(min = 1) n: Int) = n",
-            line = 1, column = 7, text = "only supported on primary constructor parameters",
+            "interface Service {\n    fun save(@Range(min = 1) id: Int)\n}",
+            line = 2, column = 14, text = "abstract or interface function without a body",
         )
         assertErrorAt(
-            "class A(val x: Int) {\n    constructor(@Range(min = 1) y: Long) : this(y.toInt())\n}",
-            line = 2, column = 17, text = "only supported on primary constructor parameters",
+            "abstract class Base {\n    abstract fun save(@Range(min = 1) id: Int)\n}",
+            line = 2, column = 23, text = "abstract or interface function without a body",
+        )
+    }
+
+    @Test
+    fun `functions, local functions and secondary constructors are valid targets`() {
+        Harness.compileOk(
+            """
+            fun top(@Range(min = 1) n: Int) = n
+            class A(val x: Int) {
+                constructor(@Range(min = 1) y: Long) : this(y.toInt())
+                fun member(@Size(max = 2) s: String) = s
+            }
+            interface I { fun withBody(@Positive n: Int): Int = n }
+            fun outer(): Int {
+                fun local(@Range(max = 5) n: Int) = n
+                return local(1)
+            }
+            """.trimIndent(),
         )
     }
 }

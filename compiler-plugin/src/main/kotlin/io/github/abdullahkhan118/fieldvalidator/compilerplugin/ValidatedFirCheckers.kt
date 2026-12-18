@@ -25,7 +25,10 @@ import org.jetbrains.kotlin.fir.FirEvaluatorResult
 import org.jetbrains.kotlin.fir.expressions.FirExpressionEvaluator
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrar
+import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
+import org.jetbrains.kotlin.fir.symbols.impl.FirNamedFunctionSymbol
+import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.fir.types.coneType
 import org.jetbrains.kotlin.fir.expressions.FirCollectionLiteral
@@ -78,8 +81,8 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
             )
             map.put(
                 UNSUPPORTED_CONSTRAINT_TARGET,
-                "Constraints are only supported on primary constructor parameters and function parameters ({0}). " +
-                    "Declare the value as a constructor parameter, for example `class A(@Range(min = 1) val x: Int)`.",
+                "Constraints are only supported on primary constructor parameters and on parameters of constructors and functions with a body ({0}). " +
+                    "For a stored value, declare it as a constructor parameter, for example `class A(@Range(min = 1) val x: Int)`.",
                 CommonRenderers.STRING,
             )
         }
@@ -180,19 +183,32 @@ private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirPr
     }
 }
 
-/** Parameters: only primary-constructor parameters may carry constraints. */
+/** Parameters: allowed on constructors and on functions that have a body to put the check in. */
 private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirValueParameter) {
         if (declaration.annotations.none { it.specOrNull() != null }) return
         // Parameters of generated functions (data class copy(), serialization constructors) copy annotations.
         if (declaration.source?.kind != KtRealSourceElementKind) return
-        val owner = context.containingDeclarations.lastOrNull()
-        if (owner is FirConstructorSymbol && owner.isPrimary) {
+        val reason = unsupportedOwnerReason(context.containingDeclarations.lastOrNull())
+        if (reason == null) {
             checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType)
         } else {
-            reportUnsupportedTarget(declaration.annotations, "this parameter does not belong to a primary constructor")
+            reportUnsupportedTarget(declaration.annotations, reason)
         }
+    }
+
+    /** `null` if the owner can hold the check, otherwise why not. */
+    private fun unsupportedOwnerReason(owner: FirBasedSymbol<*>?): String? = when (owner) {
+        is FirConstructorSymbol -> if (owner.resolvedStatus.isExpect) "an expect constructor has no body" else null
+        is FirNamedFunctionSymbol -> when {
+            owner.resolvedStatus.isExpect -> "an expect function has no body"
+            owner.resolvedStatus.isExternal -> "an external function has no body"
+            owner.resolvedStatus.modality == Modality.ABSTRACT ->
+                "an abstract or interface function without a body cannot hold the check, put the constraint on the implementation"
+            else -> null
+        }
+        else -> "this parameter belongs to a lambda, accessor or other declaration that is not supported"
     }
 }
 

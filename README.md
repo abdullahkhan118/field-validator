@@ -84,7 +84,7 @@ and value classes only run `init` blocks).
 - `null` passes every constraint (constraints describe the value when there is one).
 - Fail-fast: the first violated constraint throws, in parameter then annotation order.
 - Checked at construction only: a later assignment to a `var` is not intercepted.
-- Only primary-constructor parameters can carry constraints for now (body-declared properties are a compile error).
+- Constraints go on constructor and function parameters; properties declared in the class body are a compile error.
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
 - **Version-locked to Kotlin 2.5.x**, and JVM-only (the Gradle plugin refuses to apply otherwise).
@@ -170,6 +170,22 @@ Notes:
 ```kotlin
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
+
+### Function parameters
+
+The same annotations work on parameters of functions and constructors that have a body: member, top-level,
+extension, local and secondary-constructor parameters, also with default values. The check runs on entry,
+so an invalid call never executes any of the body. Messages read `Class.function.parameter: ...`.
+
+```kotlin
+fun transfer(@NotBlank from: String, @NotBlank to: String, @DecimalRange(min = 0.0, minInclusive = false) amount: Double) = ...
+
+transfer("alice", "bob", 0.0)   // ValidationException: transfer.amount: must be greater than 0.0
+```
+
+Not supported (compile error): abstract and interface functions without a body (put the constraint on the
+implementation), `expect`/`external` functions, lambdas and property accessors. An overriding function carries
+its own constraints; constraints are not inherited.
 
 A violation throws `ValidationException`; `exception.result.errors` holds `ValidationError(field, message, className)`.
 A larger runnable example is in [`sample/`](sample/src/main/kotlin/io/github/abdullahkhan118/fieldvalidator/sample/Showcase.kt):

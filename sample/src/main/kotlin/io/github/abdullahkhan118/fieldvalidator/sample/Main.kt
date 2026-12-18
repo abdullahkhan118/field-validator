@@ -33,6 +33,14 @@ fun main() {
     attempt("no tags:      ") { product(99.5, 3, emptyList(), "difference-engine").slug }
     attempt("bad slug:     ") { product(99.5, 3, listOf("math"), "difference engine!").slug }
     attempt("negative stock") { product(99.5, -1, listOf("math"), "difference-engine").slug }
+
+    println("transfer:     " + transfer("alice", "bob", 25.0))
+    attempt("bad transfer: ") { transfer("alice", " ", 25.0) }
+    attempt("zero amount:  ") { transfer("alice", "bob", 0.0) }
+    val account = Account(1_000)
+    println("withdraw:     " + account.withdraw(300))
+    attempt("withdraw -5:  ") { account.withdraw(-5) }
+    attempt("local fun:    ") { total(listOf(1.0, -2.0)) }
 }
 
 private fun attempt(label: String, block: () -> Any) {
