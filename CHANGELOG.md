@@ -12,4 +12,5 @@ First release.
   constraint on an unsupported declaration.
 - Gradle plugin `io.github.abdullahkhan118.fieldvalidator` that adds the runtime artifacts and
   refuses to apply on a mismatching Kotlin version.
+- Published to GitHub Packages (and as GitHub Release assets) by a tag-triggered workflow.
 - Replaced the earlier KSP processor; the processor and KotlinPoet are gone.

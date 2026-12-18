@@ -94,6 +94,23 @@ and value classes only run `init` blocks).
 
 ## Installation
 
+field-validator is published to **GitHub Packages**. GitHub requires authentication even to read public
+packages: create a personal access token with the `read:packages` scope and put it in
+`~/.gradle/gradle.properties` (`gpr.user=<github user>`, `gpr.token=<token>`).
+
+```kotlin
+// settings.gradle.kts
+fun RepositoryHandler.fieldValidator() = maven {
+    url = uri("https://maven.pkg.github.com/abdullahkhan118/field-validator")
+    credentials {
+        username = providers.gradleProperty("gpr.user").orNull
+        password = providers.gradleProperty("gpr.token").orNull
+    }
+}
+pluginManagement { repositories { fieldValidator(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { fieldValidator(); mavenCentral() } }
+```
+
 ```kotlin
 // build.gradle.kts of a Kotlin/JVM module
 plugins {
@@ -103,7 +120,7 @@ plugins {
 ```
 
 The plugin adds `annotations` and `runtime` to `implementation` and the compiler plugin to kotlinc.
-Until 0.1.0 is published to the Gradle Plugin Portal, build from source (below).
+The jars are also attached to each [GitHub Release](https://github.com/abdullahkhan118/field-validator/releases).
 
 ## Constraint reference
 
@@ -171,12 +188,12 @@ Issues and pull requests are welcome. Run `./gradlew build` before submitting; a
 
 ## Releasing
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: build, then publish `annotations`, `runtime` and
-`compiler-plugin` to Maven Central (Central Portal) and the Gradle plugin to the Gradle Plugin Portal.
-Secrets live only in GitHub Actions: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`,
-`SIGNING_IN_MEMORY_KEY`, `SIGNING_IN_MEMORY_KEY_ID`, `SIGNING_IN_MEMORY_KEY_PASSWORD`,
-`GRADLE_PUBLISH_KEY`, `GRADLE_PUBLISH_SECRET`. `./gradlew publishToMavenLocal` checks the artifacts
-and POM metadata without any secret.
+Pushing a `v*` tag runs `.github/workflows/release.yml`: build and test, publish all four modules to
+GitHub Packages, and create a GitHub Release with the jars attached. It needs **no secrets**: it uses the
+workflow's built-in `GITHUB_TOKEN` (the workflow requests `packages: write` and `contents: write`).
+`./gradlew publishToMavenLocal` checks the artifacts and POM metadata locally.
+Publishing to Maven Central and the Gradle Plugin Portal is still configured
+(`publishLibrariesToMavenCentral`, `publishGradlePlugin`) but not part of the workflow.
 
 ## License
 
