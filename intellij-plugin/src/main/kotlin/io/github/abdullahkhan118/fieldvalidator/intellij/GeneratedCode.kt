@@ -25,6 +25,9 @@ object GeneratedCode {
     const val ROOT = "build/generated/field-validator"
 
     /** Simple names of the library's constraint annotations (package `io.github.abdullahkhan118.fieldvalidator.annotations`). */
+    /** Annotations that are not constraints on a value (rules). */
+    val OTHER_ANNOTATIONS = setOf("Check")
+
     val CONSTRAINT_ANNOTATIONS = setOf(
         "Range", "DecimalRange", "Positive", "PositiveOrZero", "Negative", "NegativeOrZero", "NonZero", "OneOf",
         "Pattern", "NotBlank", "Email", "NotEmpty", "Size", "FixedSize", "AssertTrue", "AssertFalse",

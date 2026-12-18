@@ -8,6 +8,14 @@ import org.jetbrains.kotlin.ir.builders.IrBuilderWithScope
 import org.jetbrains.kotlin.ir.builders.irCall
 import org.jetbrains.kotlin.ir.builders.irGet
 import org.jetbrains.kotlin.ir.builders.irGetField
+import org.jetbrains.kotlin.ir.builders.irBlock
+import org.jetbrains.kotlin.ir.builders.irSetField
+import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
+import org.jetbrains.kotlin.ir.builders.irTry
+import org.jetbrains.kotlin.ir.builders.declarations.buildVariable
+import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
+import org.jetbrains.kotlin.ir.types.defaultType
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.ir.builders.irInt
 import org.jetbrains.kotlin.ir.builders.irLong
 import org.jetbrains.kotlin.ir.builders.irByte
@@ -157,7 +165,8 @@ private class ClassProcessor(
         val primary = irClass.primaryConstructor
         val parameters = primary?.let { collectParameters(it) }.orEmpty()
         val bodyValues = collectBodyProperties(excluded = parameters.mapNotNull { it.property }.toSet())
-        if (parameters.isEmpty() && bodyValues.isEmpty()) return
+        val rules = collectRules()
+        if (parameters.isEmpty() && bodyValues.isEmpty() && rules.isEmpty()) return
         modified = true
 
         val (propertyParams, plainParams) = parameters.partition { it.property != null }
@@ -166,12 +175,14 @@ private class ClassProcessor(
         if (plainParams.isNotEmpty() && primary != null) insertIntoPrimaryConstructor(primary, plainParams)
         // A `var` is also checked on every later assignment.
         (propertyParams + bodyValues).forEach { insertIntoSetter(it) }
+        // With rules, every `var` of the class re-checks them after an assignment (and undoes it on failure).
+        if (rules.isNotEmpty()) mutableProperties().forEach { insertRulesIntoSetter(it, rules) }
 
         val constructorMethod = propertyParams.takeIf { it.isNotEmpty() }
             ?.let { generateValidateFunction(GeneratedNames.constructorMethod(userFunctionNames), it) }
         // A `lateinit` property has no value yet during construction: only its setter checks it.
-        val bodyMethod = bodyValues.filter { it.property?.isLateinit != true }.takeIf { it.isNotEmpty() }
-            ?.let { generateValidateFunction(GeneratedNames.bodyMethod(userFunctionNames), it) }
+        val bodyMethod = bodyValues.filter { it.property?.isLateinit != true }.takeIf { it.isNotEmpty() || rules.isNotEmpty() }
+            ?.let { generateValidateFunction(GeneratedNames.bodyMethod(userFunctionNames), it, rules) }
 
         if (constructorMethod != null) {
             val lastConstructorProperty = irClass.declarations.indexOfLast { decl -> propertyParams.any { it.property === decl } }
@@ -198,6 +209,56 @@ private class ClassProcessor(
             val calls: List<IrConstructorCall> =
                 parameter.annotations + property?.annotations.orEmpty() + property?.backingField?.annotations.orEmpty()
             decode(calls)?.let { ParameterConstraints(parameter.name.asString(), parameter, property, it) }
+        }
+    }
+
+    /** A `@Check` rule: a member function returning Boolean, and its message. */
+    private class Rule(val function: IrSimpleFunction, val annotation: IrConstructorCall, val message: String)
+
+    private fun collectRules(): List<Rule> = irClass.declarations.filterIsInstance<IrSimpleFunction>().mapNotNull { function ->
+        val annotation = function.annotations.firstOrNull {
+            it.type.classFqName?.asString() == "$ANNOTATIONS_PACKAGE.$RULE_ANNOTATION"
+        } ?: return@mapNotNull null
+        if (function.parameters.any { it.kind == IrParameterKind.Regular || it.kind == IrParameterKind.ExtensionReceiver }) return@mapNotNull null
+        Rule(function, annotation, annotation.arguments.getOrNull(0).constantValue() as? String ?: "")
+    }
+
+    /** The class's own `var` properties with a backing field and a setter body. */
+    private fun mutableProperties(): List<IrProperty> = irClass.properties.filter {
+        it.isVar && !it.isFakeOverride && !it.isDelegated && it.backingField != null && it.setter?.body is IrBlockBody
+    }.toList()
+
+    private fun ruleChecks(builder: IrBuilderWithScope, rules: List<Rule>, receiver: IrValueParameter): List<IrExpression> =
+        rules.map { emitter.rule(builder, displayName, it.function, builder.irGet(receiver), it.message, it.annotation) }
+
+    /**
+     * After the setter of [property] assigned the field, re-run the rules; if one fails, restore the old value and
+     * rethrow, so the object never holds a combination the rules reject.
+     */
+    private fun insertRulesIntoSetter(property: IrProperty, rules: List<Rule>) {
+        val setter = property.setter ?: return
+        val body = setter.body as? IrBlockBody ?: return
+        val field = property.backingField ?: return
+        val receiver = setter.parameters.firstOrNull { it.kind == IrParameterKind.DispatchReceiver } ?: return
+        val builder = DeclarationIrBuilder(context, setter.symbol)
+        val old = buildVariable(setter, UNDEFINED_OFFSET, UNDEFINED_OFFSET, IrDeclarationOrigin.DEFINED, Name.identifier("\$old"), field.type)
+            .apply { initializer = builder.irGetField(builder.irGet(receiver), field) }
+        val exceptionClass = context.finderForSource(file)
+            .findClass(ClassId(FqName(RUNTIME_PACKAGE), Name.identifier("ValidationException")))!!
+        val caught = buildVariable(setter, UNDEFINED_OFFSET, UNDEFINED_OFFSET, IrDeclarationOrigin.CATCH_PARAMETER, Name.identifier("e"), exceptionClass.defaultType)
+        val restore = builder.irBlock {
+            +irSetField(irGet(receiver), field, irGet(old))
+            +IrThrowImpl(UNDEFINED_OFFSET, UNDEFINED_OFFSET, context.irBuiltIns.nothingType, irGet(caught))
+        }
+        val checks = builder.irBlock { emitter.group(this, setter, ruleChecks(this, rules, receiver)).forEach { +it } }
+        val guarded = builder.irTry(context.irBuiltIns.unitType, checks, listOf(IrCatchImpl(UNDEFINED_OFFSET, UNDEFINED_OFFSET, caught, restore)), null)
+        body.statements.add(0, old)
+        body.statements.add(guarded)
+        setter.origin = IrDeclarationOrigin.DEFINED
+        if (view != null) {
+            val existing = view.setters.firstOrNull { it.property == property.name.asString() }
+                ?: SetterView(property.name.asString(), field.type.dumpKotlinLike(), emptyList()).also { view.setters.add(it) }
+            existing.rules += rules.map { emitter.renderRule(displayName, it.function, it.message) }
         }
     }
 
@@ -269,7 +330,7 @@ private class ClassProcessor(
     }
 
     /** `private fun $name() { <checks reading the backing fields of this> }` */
-    private fun generateValidateFunction(name: String, values: List<ParameterConstraints>): IrSimpleFunction {
+    private fun generateValidateFunction(name: String, values: List<ParameterConstraints>, rules: List<Rule> = emptyList()): IrSimpleFunction {
         // Declared by the FIR extension (like kotlinx.serialization does); add it here only if FIR did not.
         val declaredInFir = generatedFunction(name)
         val function = declaredInFir
@@ -281,13 +342,13 @@ private class ClassProcessor(
                 values.flatMap { entry ->
                     val field = entry.property?.backingField ?: return@flatMap emptyList()
                     entry.constraints.mapNotNull { render(entry, it, "this.${entry.name}", field.type) }
-                },
+                } + rules.map { emitter.renderRule(displayName, it.function, it.message) },
             ),
         )
         val receiver = function.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
         val builder = DeclarationIrBuilder(context, function.symbol)
         val body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET)
-        body.statements.addAll(emitter.group(builder, function, fieldChecks(builder, values, receiver)))
+        body.statements.addAll(emitter.group(builder, function, fieldChecks(builder, values, receiver) + ruleChecks(builder, rules, receiver)))
         function.body = body
         return function
     }

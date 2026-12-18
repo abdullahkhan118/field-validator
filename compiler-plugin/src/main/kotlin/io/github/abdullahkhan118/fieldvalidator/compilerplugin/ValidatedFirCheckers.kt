@@ -18,7 +18,11 @@ import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
 import org.jetbrains.kotlin.fir.analysis.checkers.declaration.DeclarationCheckers
 import org.jetbrains.kotlin.fir.analysis.checkers.declaration.FirDeclarationChecker
 import org.jetbrains.kotlin.fir.analysis.extensions.FirAdditionalCheckersExtension
+import org.jetbrains.kotlin.descriptors.ClassKind
+import org.jetbrains.kotlin.fir.analysis.checkers.declaration.FirFunctionChecker
+import org.jetbrains.kotlin.fir.declarations.FirFunction
 import org.jetbrains.kotlin.fir.declarations.FirProperty
+import org.jetbrains.kotlin.fir.types.isBoolean
 import org.jetbrains.kotlin.fir.declarations.FirValueParameter
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
 import org.jetbrains.kotlin.fir.FirEvaluatorResult
@@ -64,6 +68,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
     val NULLABLE_TYPE_NOT_ALLOWED by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val UNSUPPORTED_CONSTRAINT_TARGET by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val MISSING_CONSTRAINT_MESSAGE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val INVALID_RULE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
@@ -86,6 +91,11 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
                 UNSUPPORTED_CONSTRAINT_TARGET,
                 "Constraints are supported on constructor parameters, class properties with a backing field, and parameters of constructors and functions with a body ({0}). " +
                     "For example `class A(@Range(min = 1) val x: Int)`.",
+                CommonRenderers.STRING,
+            )
+            map.put(
+                INVALID_RULE,
+                "@Check needs a member function of a class with no parameters that returns Boolean and has a body: {0}.",
                 CommonRenderers.STRING,
             )
             map.put(
@@ -243,10 +253,43 @@ private class ConstraintAnnotationValueParameterChecker(private val requireMessa
     }
 }
 
-/** Registers both checkers. */
+/** `@Check` rules: a member function with no parameters, returning Boolean, with a body. */
+private class RuleChecker(private val requireMessages: Boolean) : FirFunctionChecker(MppCheckerKind.Common) {
+    context(context: CheckerContext, reporter: DiagnosticReporter)
+    override fun check(declaration: FirFunction) {
+        val annotation = declaration.annotations.firstOrNull { it.isRule() } ?: return
+        if (declaration.source?.kind != KtRealSourceElementKind) return
+        val source = annotation.source ?: return
+        val symbol = declaration.symbol as? FirNamedFunctionSymbol
+        val owner = context.containingDeclarations.lastOrNull()
+        val reason = when {
+            symbol == null -> "only named functions can be rules"
+            owner !is FirClassSymbol<*> -> "a top-level or local function has no object to check"
+            owner.classKind == ClassKind.INTERFACE -> "put the rule on a class, not an interface"
+            declaration.receiverParameter != null -> "an extension function cannot be a rule"
+            declaration.valueParameters.isNotEmpty() -> "a rule takes no parameters"
+            declaration.body == null -> "a rule needs a body"
+            !declaration.returnTypeRef.coneType.fullyExpandedType().isBoolean -> "a rule returns Boolean"
+            else -> null
+        }
+        if (reason != null) {
+            reporter.reportOn(source, FirValidationErrors.INVALID_RULE, reason)
+        } else if (requireMessages && annotation.plainValues(context.session).message.isBlank()) {
+            reporter.reportOn(source, FirValidationErrors.MISSING_CONSTRAINT_MESSAGE, RULE_ANNOTATION)
+        }
+    }
+}
+
+private fun FirAnnotation.isRule(): Boolean {
+    val classId = annotationTypeRef.coneType.classId ?: return false
+    return classId.packageFqName.asString() == ANNOTATIONS_PACKAGE && classId.shortClassName.asString() == RULE_ANNOTATION
+}
+
+/** Registers the checkers. */
 private class ValidationDeclarationCheckers(requireMessages: Boolean) : DeclarationCheckers() {
     override val propertyCheckers = setOf(ConstraintAnnotationPropertyChecker(requireMessages))
     override val valueParameterCheckers = setOf(ConstraintAnnotationValueParameterChecker(requireMessages))
+    override val functionCheckers = setOf(RuleChecker(requireMessages))
 }
 
 /** Wires [ValidationDeclarationCheckers] into the FIR checker pipeline for this compilation. */

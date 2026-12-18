@@ -3,6 +3,9 @@ package io.github.abdullahkhan118.fieldvalidator.compilerplugin
 internal const val ANNOTATIONS_PACKAGE = "io.github.abdullahkhan118.fieldvalidator.annotations"
 internal const val RUNTIME_PACKAGE = "io.github.abdullahkhan118.fieldvalidator.runtime"
 
+/** `@Check`: marks a member function returning `Boolean` as a rule across properties. */
+internal const val RULE_ANNOTATION = "Check"
+
 /** What the compiler knows about a property or parameter type, computed separately for FIR and IR. */
 internal class TypeFacts(
     /** Fully qualified class name of the (expanded) type, or `null` for type parameters and the like. */

@@ -139,6 +139,11 @@ fun checkEmail(className: String, property: String, message: String, value: Char
 
 // ---------------------------------------------------------------- boolean
 
+/** Checks a `@Check` rule: [value] is what the rule function returned. */
+fun checkRule(className: String, property: String, message: String, value: Boolean) {
+    if (!value) fail(className, property, message.ifEmpty { "is not satisfied" })
+}
+
 /** Checks that [value] is `true`; `null` passes. */
 fun checkAssertTrue(className: String, property: String, message: String, value: Boolean) {
     if (value != true) fail(className, property, message.ifEmpty { "must be true" })

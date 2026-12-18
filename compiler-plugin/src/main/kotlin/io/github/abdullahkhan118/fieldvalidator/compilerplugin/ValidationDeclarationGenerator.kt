@@ -31,7 +31,8 @@ internal object FieldValidatorKey : GeneratedDeclarationKey() {
 /**
  * Names of the private methods generated inside a constrained class:
  * - `validate()` checks the constructor properties; the first generated `init` block calls it,
- * - `validateBody()` checks properties declared in the class body (only for classes that have such constraints).
+ * - `validateBody()` checks properties declared in the class body and the `@Check` rules, after the whole object is
+ *   constructed (only for classes that have such constraints or rules).
  *
  * If the class already declares a parameterless function with that name, the generated one is called
  * `validateConstraints()` / `validateBodyConstraints()` instead (then `...$fieldValidator`), so user code never clashes.
@@ -72,6 +73,7 @@ internal class ValidationDeclarationGenerator(session: FirSession) : FirDeclarat
         val (fromParameters, inBody) = properties.partition { it.source?.kind is KtFakeSourceElementKind.PropertyFromParameter }
         val parameterPropertyAnnotated = fromParameters.any { it.hasConstraint() }
         val bodyPropertyAnnotated = inBody.any { it.hasConstraint() }
+        val hasRules = klass.declarations.any { it is FirFunction && it !is FirConstructor && it.annotations.any { a -> a.simpleName() == RULE_ANNOTATION } }
 
         // Parameterless functions the class declares itself: a generated name must not clash with them.
         val taken = klass.declarations.mapNotNull { declaration ->
@@ -82,7 +84,7 @@ internal class ValidationDeclarationGenerator(session: FirSession) : FirDeclarat
 
         return buildSet {
             if (constructorParameterAnnotated || parameterPropertyAnnotated) add(Name.identifier(GeneratedNames.constructorMethod(taken)))
-            if (bodyPropertyAnnotated) add(Name.identifier(GeneratedNames.bodyMethod(taken)))
+            if (bodyPropertyAnnotated || hasRules) add(Name.identifier(GeneratedNames.bodyMethod(taken)))
         }
     }
 
@@ -98,12 +100,11 @@ internal class ValidationDeclarationGenerator(session: FirSession) : FirDeclarat
     private fun FirProperty.hasConstraint(): Boolean =
         annotations.any { it.isConstraint() } || backingField?.annotations.orEmpty().any { it.isConstraint() }
 
-    private fun FirAnnotation.isConstraint(): Boolean {
-        val simpleName = when (val ref = annotationTypeRef) {
-            is FirResolvedTypeRef -> ref.coneType.classId?.shortClassName?.asString()
-            is FirUserTypeRef -> ref.qualifier.lastOrNull()?.name?.asString()
-            else -> null
-        }
-        return simpleName != null && simpleName in ConstraintSpecs.byName
+    private fun FirAnnotation.isConstraint(): Boolean = simpleName()?.let { it in ConstraintSpecs.byName } == true
+
+    private fun FirAnnotation.simpleName(): String? = when (val ref = annotationTypeRef) {
+        is FirResolvedTypeRef -> ref.coneType.classId?.shortClassName?.asString()
+        is FirUserTypeRef -> ref.qualifier.lastOrNull()?.name?.asString()
+        else -> null
     }
 }

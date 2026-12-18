@@ -16,6 +16,7 @@ import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.expressions.IrConstructorCall
 import org.jetbrains.kotlin.ir.expressions.impl.IrCatchImpl
 import org.jetbrains.kotlin.ir.types.defaultType
 import org.jetbrains.kotlin.name.ClassId
@@ -110,6 +111,23 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, 
             extras.forEachIndexed { index, extra -> arguments[4 + index] = at.argument(extra, lastParameter) }
         }
     }
+
+    /** `checkRule(className, "<rule>", message, <this>.<rule>())` for a `@Check` rule function. */
+    fun rule(builder: IrBuilderWithScope, className: String, rule: IrSimpleFunction, receiver: IrExpression, message: String, annotation: IrConstructorCall): IrExpression {
+        val function = finder.findFunctions(CallableId(FqName(RUNTIME_PACKAGE), Name.identifier("checkRule"))).single()
+        val at = DeclarationIrBuilder(context, builder.scope.scopeOwnerSymbol, annotation.startOffset, annotation.endOffset)
+        return at.irCall(function).apply {
+            arguments[0] = at.irString(className)
+            arguments[1] = at.irString(rule.name.asString())
+            arguments[2] = at.irString(message)
+            arguments[3] = at.irCall(rule.symbol).apply { arguments[0] = receiver }
+        }
+    }
+
+    /** [rule] as source text for the generated-code view. */
+    fun renderRule(className: String, rule: IrSimpleFunction, message: String): String =
+        "checkRule(className = ${GeneratedSourceRenderer.string(className)}, property = ${GeneratedSourceRenderer.string(rule.name.asString())}, " +
+            "message = ${GeneratedSourceRenderer.string(message)}, value = this.${rule.name.asString()}())"
 
     /**
      * The same call as [call] would build, as Kotlin source text with the runtime function's parameter names, for

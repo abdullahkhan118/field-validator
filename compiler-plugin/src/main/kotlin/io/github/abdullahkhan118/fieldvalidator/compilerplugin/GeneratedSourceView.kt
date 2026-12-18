@@ -13,7 +13,7 @@ internal class MethodView(val name: String, val declaredInFir: Boolean, val chec
 
 internal class InitView(val method: String, val position: String)
 
-internal class SetterView(val property: String, val type: String, val checks: List<String>)
+internal class SetterView(val property: String, val type: String, val checks: List<String>, val rules: MutableList<String> = mutableListOf())
 
 internal class ConstructorCallView(val constructor: String, val methods: List<String>)
 
@@ -100,7 +100,19 @@ internal object GeneratedSourceRenderer {
                 appendLine("${INDENT}var ${setter.property}: ${setter.type}")
                 appendLine("$INDENT${INDENT}set(value) {")
                 setter.checks.forEach { appendLine("$INDENT$INDENT$INDENT$it") }
-                appendLine("$INDENT$INDENT${INDENT}field = value")
+                if (setter.rules.isEmpty()) {
+                    appendLine("$INDENT$INDENT${INDENT}field = value")
+                } else {
+                    // The @Check rules run after the assignment; a failure restores the previous value.
+                    appendLine("$INDENT$INDENT${INDENT}val old = field")
+                    appendLine("$INDENT$INDENT${INDENT}field = value")
+                    appendLine("$INDENT$INDENT${INDENT}try {")
+                    setter.rules.forEach { appendLine("$INDENT$INDENT$INDENT$INDENT$it") }
+                    appendLine("$INDENT$INDENT$INDENT} catch (e: ValidationException) {")
+                    appendLine("$INDENT$INDENT$INDENT${INDENT}field = old")
+                    appendLine("$INDENT$INDENT$INDENT${INDENT}throw e")
+                    appendLine("$INDENT$INDENT$INDENT}")
+                }
                 append("$INDENT$INDENT}")
             }
         }

@@ -161,6 +161,12 @@ fun checkEmail(className: String, property: String, message: String, value: Char
 
 // ---------------------------------------------------------------- boolean
 ''')
+w('''
+/** Checks a `@Check` rule: [value] is what the rule function returned. */
+fun checkRule(className: String, property: String, message: String, value: Boolean) {
+    if (!value) fail(className, property, message.ifEmpty { "is not satisfied" })
+}
+''')
 for b, expect in [("True", "true"), ("False", "false")]:
     w(f'''
 /** Checks that [value] is `{expect}`; `null` passes. */

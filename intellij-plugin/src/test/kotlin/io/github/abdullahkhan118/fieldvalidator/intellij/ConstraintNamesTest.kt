@@ -11,6 +11,6 @@ class ConstraintNamesTest : TestCase() {
         val declared = dir.walkTopDown().filter { it.extension == "kt" }
             .flatMap { Regex("""^annotation class (\w+)""", RegexOption.MULTILINE).findAll(it.readText()).map { m -> m.groupValues[1] } }
             .toSet()
-        assertEquals(declared.sorted(), GeneratedCode.CONSTRAINT_ANNOTATIONS.sorted())
+        assertEquals(declared.sorted(), (GeneratedCode.CONSTRAINT_ANNOTATIONS + GeneratedCode.OTHER_ANNOTATIONS).sorted())
     }
 }
