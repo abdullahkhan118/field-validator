@@ -51,6 +51,16 @@ gradlePlugin {
 }
 
 publishing {
+    repositories {
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/abdullahkhan118/field-validator")
+            credentials {
+                username = System.getenv("GITHUB_ACTOR")
+                password = System.getenv("GITHUB_TOKEN")
+            }
+        }
+    }
     publications.withType<MavenPublication>().configureEach {
         pom {
             name.set("compiler-plugin-gradle")

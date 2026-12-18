@@ -38,3 +38,12 @@ tasks.register("publishGradlePlugin") {
     description = "Publishes the Gradle plugin to the Gradle Plugin Portal."
     dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":publishPlugins"))
 }
+
+tasks.register("publishToGitHubPackages") {
+    group = "publishing"
+    description = "Publishes every module, including the two included builds, to GitHub Packages."
+    dependsOn(":annotations:publishAllPublicationsToGitHubPackagesRepository")
+    dependsOn(":runtime:publishAllPublicationsToGitHubPackagesRepository")
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":publishAllPublicationsToGitHubPackagesRepository"))
+    dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":publishAllPublicationsToGitHubPackagesRepository"))
+}
