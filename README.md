@@ -83,14 +83,16 @@ and value classes only run `init` blocks).
 - Only primary-constructor parameters can carry constraints (body-declared properties are a compile error).
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
-- **Version-locked to Kotlin 2.5.x**, and JVM-only in 0.1.0 (the Gradle plugin refuses to apply otherwise).
+- **Version-locked to Kotlin 2.5.x**, and JVM-only (the Gradle plugin refuses to apply otherwise).
 - The IR/FIR compiler APIs are not stable; each new Kotlin release needs a plugin release.
 
 ## Compatibility
 
+Releases use calendar versioning, `YYYY.MM.MICRO`. Each release is built for exactly one Kotlin minor version, stated in its release notes.
+
 | field-validator | Kotlin | JDK to build / run | Gradle |
 |---|---|---|---|
-| 0.1.0 | 2.5.x | build on 21, bytecode targets 17 | 9.x |
+| 2026.12.x | 2.5.x | build on 21, bytecode targets 17 | 9.x |
 
 ## Installation
 
@@ -115,7 +117,7 @@ dependencyResolutionManagement { repositories { fieldValidator(); mavenCentral()
 // build.gradle.kts of a Kotlin/JVM module
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("io.github.abdullahkhan118.fieldvalidator") version "0.1.0"
+    id("io.github.abdullahkhan118.fieldvalidator") version "2026.12.0"   // use the latest release, see the Releases page
 }
 ```
 
@@ -173,7 +175,7 @@ build error with a source location; the module is kept to be repurposed (see Roa
 
 ## Roadmap
 
-Out of scope for 0.1.0:
+Out of scope for now:
 
 - collect-all-violations mode, Kotlin Multiplatform targets, custom user-defined constraints,
   cross-field rules (`endDate > startDate`), validation of properties declared in the class body;
@@ -188,11 +190,14 @@ Issues and pull requests are welcome. Run `./gradlew build` before submitting; a
 
 ## Releasing
 
-To release: bump `fieldvalidator` in `gradle/libs.versions.toml` (and `CHANGELOG.md`) and merge to `main`.
-`.github/workflows/release.yml` runs on every push to `main` and releases only if `v<version>` has no GitHub
-Release yet; otherwise it does nothing. A release builds and tests, publishes all four modules to GitHub
-Packages, and creates the tag and a GitHub Release with the jars attached. Pushing a `v*` tag by hand also
-works, provided it matches the version in the file.
+Fully automatic, with **calendar versioning** (`YYYY.MM.MICRO`, UTC, no zero padding): the first release of
+December 2026 is `2026.12.0`, the next `2026.12.1`, and the first of January is `2027.1.0`.
+`.github/workflows/release.yml` runs on every push to `main` that changes more than docs. It looks at the
+existing GitHub Releases to pick the next micro number for the current month, then builds and tests,
+publishes all four modules to GitHub Packages, and creates the tag and a GitHub Release (with generated
+notes, the Kotlin version it was built for, and the jars). The version is injected on the runner only;
+`fieldvalidator` in `gradle/libs.versions.toml` stays a development placeholder and nothing is committed back.
+Docs-only pushes (`*.md`, `docs/`, `LICENSE`) do not release. You can also run the workflow by hand from the Actions tab.
 
 It needs **no secrets** (built-in `GITHUB_TOKEN`) and is free on a public repository with GitHub-hosted runners.
 `./gradlew publishToMavenLocal` checks the artifacts and POM metadata locally.
