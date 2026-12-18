@@ -20,7 +20,6 @@ includeBuild("compiler-plugin")
 include(
     ":annotations",
     ":runtime",
-    ":processor",
     ":detekt-rules",
     ":plugin-tests",
     ":sample",

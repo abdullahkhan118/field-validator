@@ -2,12 +2,24 @@ package io.github.abdullahkhan118.fieldvalidator.runtime
 
 import kotlinx.serialization.Serializable
 
+/**
+ * One violated constraint.
+ *
+ * @property field the property name, e.g. `age`
+ * @property message the violated constraint, e.g. `must be in 18..150`, or a custom message
+ * @property className the declaring class, e.g. `User` or `Outer.Inner`; empty if unknown
+ */
 @Serializable
 data class ValidationError(
     val field: String,
     val message: String,
-)
+    val className: String = "",
+) {
+    /** `User.age: must be in 18..150`. Never contains the offending value. */
+    override fun toString(): String = (if (className.isEmpty()) field else "$className.$field") + ": " + message
+}
 
+/** The outcome of a validation: a list of violations (empty when valid). */
 @Serializable
 data class ValidationResult(
     val errors: List<ValidationError> = emptyList(),
@@ -22,22 +34,14 @@ data class ValidationResult(
     }
 }
 
+/**
+ * Thrown while constructing an object that violates a constraint. v0.1.0 is fail-fast, so
+ * [result] holds exactly the first violation, but the type already allows several.
+ */
 class ValidationException(val result: ValidationResult) :
-    IllegalArgumentException(result.errors.joinToString("; ") { "${it.field}: ${it.message}" })
+    IllegalArgumentException(result.errors.joinToString("; "))
 
+/** Throws [ValidationException] if this result contains errors. */
 fun ValidationResult.throwIfInvalid() {
     if (!isValid) throw ValidationException(this)
-}
-
-/**
- * Implemented by generated `<ClassName>Validator` objects.
- *
- * `validate` is fail-fast: it checks constraints in declaration order and throws
- * [ValidationException] on the *first* violation it finds, rather than collecting every
- * violation across all fields. It only returns normally (with an empty [ValidationResult])
- * when every constraint passes.
- */
-interface Validator<T> {
-    fun validate(target: T): ValidationResult
-
 }

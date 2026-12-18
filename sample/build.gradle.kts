@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
     // Applies the compiler plugin and adds :annotations + :runtime. Resolved from the included
     // build (see settings.gradle.kts), no mavenLocal needed.
     id("io.github.abdullahkhan118.fieldvalidator")
@@ -19,8 +18,6 @@ configurations.configureEach {
 }
 
 dependencies {
-    ksp(project(":processor"))
-    kspTest(project(":processor"))
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit.jupiter)

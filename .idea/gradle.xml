@@ -29,7 +29,6 @@
             <option value="$PROJECT_DIR$/compiler-plugin-gradle" />
             <option value="$PROJECT_DIR$/detekt-rules" />
             <option value="$PROJECT_DIR$/plugin-tests" />
-            <option value="$PROJECT_DIR$/processor" />
             <option value="$PROJECT_DIR$/runtime" />
             <option value="$PROJECT_DIR$/sample" />
           </set>
