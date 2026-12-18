@@ -28,8 +28,8 @@ class FirErrorsTest {
     @Test
     fun `numeric annotation on a String is an error at the annotation`() {
         assertErrorAt(
-            "class A(\n    @IntRange(min = 1) val s: String,\n)",
-            line = 2, column = 5, text = "applies to Int properties",
+            "class A(\n    @Range(min = 1) val s: String,\n)",
+            line = 2, column = 5, text = "@Range applies to Byte, Short, Int or Long",
         )
     }
 
@@ -37,25 +37,53 @@ class FirErrorsTest {
     fun `string annotation on an Int is an error at the annotation`() {
         assertErrorAt(
             "class A(\n    @Pattern(\"a\") val n: Int,\n)",
-            line = 2, column = 5, text = "applies to String properties",
+            line = 2, column = 5, text = "@Pattern applies to String or CharSequence",
         )
     }
 
     @Test
     fun `mismatch is also detected on property and field use-site targets`() {
         assertErrorAt(
-            "class A(\n    @property:LongRange(min = 1) val n: Int,\n)",
-            line = 2, column = 5, text = "applies to Long properties",
+            "class A(\n    @property:DecimalRange(min = 1.0) val n: Int,\n)",
+            line = 2, column = 5, text = "@DecimalRange applies to Float or Double",
         )
         assertErrorAt(
-            "class A(\n    @field:DoubleRange(min = 1.0) val n: Int,\n)",
-            line = 2, column = 5, text = "applies to Double properties",
+            "class A(\n    @field:Positive val s: String,\n)",
+            line = 2, column = 5, text = "@Positive applies to a number",
+        )
+    }
+
+    @Test
+    fun `collection constraints reject numbers and temporal constraints reject strings`() {
+        assertErrorAt("class A(\n    @Size(max = 3) val n: Int,\n)", line = 2, column = 5, text = "@Size applies to a String, Collection, Map or array")
+        assertErrorAt("class A(\n    @Past val s: String,\n)", line = 2, column = 5, text = "@Past applies to LocalDate")
+        assertErrorAt("class A(\n    @AssertTrue val n: Int,\n)", line = 2, column = 5, text = "@AssertTrue applies to Boolean")
+    }
+
+    @Test
+    fun `NotEmpty and NotBlank reject nullable types`() {
+        assertErrorAt("class A(\n    @NotBlank val s: String?,\n)", line = 2, column = 5, text = "@NotBlank contradicts a nullable type")
+        assertErrorAt("class A(\n    @NotEmpty val l: List<String>?,\n)", line = 2, column = 5, text = "@NotEmpty contradicts a nullable type")
+    }
+
+    @Test
+    fun `invalid Size and FixedSize arguments are errors`() {
+        assertErrorAt("class A(\n    @Size(min = 5, max = 2) val s: String,\n)", line = 2, column = 5, text = "@Size min (5) is greater than max (2)")
+        assertErrorAt("class A(\n    @Size(min = -1) val s: String,\n)", line = 2, column = 5, text = "must not be negative")
+        assertErrorAt("class A(\n    @FixedSize(-2) val s: String,\n)", line = 2, column = 5, text = "must not be negative")
+    }
+
+    @Test
+    fun `an unsatisfiable decimal range with an exclusive bound is an error`() {
+        assertErrorAt(
+            "class A(\n    @DecimalRange(min = 1.0, max = 1.0, maxInclusive = false) val d: Double,\n)",
+            line = 2, column = 5, text = "a bound is exclusive",
         )
     }
 
     @Test
     fun `nullable types are accepted`() {
-        Harness.compileOk("class A(@IntRange(min = 1) val n: Int?, @Pattern(\"a\") val s: String?)")
+        Harness.compileOk("class A(@Range(min = 1) val n: Int?, @Pattern(\"a\") val s: String?, @Size(max = 2) val l: List<Int>?)")
     }
 
     @Test
@@ -74,28 +102,28 @@ class FirErrorsTest {
     @Test
     fun `min greater than max is an error`() {
         assertErrorAt(
-            "class A(\n    @IntRange(min = 10, max = 5) val n: Int,\n)",
+            "class A(\n    @Range(min = 10, max = 5) val n: Int,\n)",
             line = 2, column = 5, text = "min (10) is greater than max (5)",
         )
         assertErrorAt(
-            "class A(\n    @DoubleRange(min = 1.5, max = 0.5) val n: Double,\n)",
+            "class A(\n    @DecimalRange(min = 1.5, max = 0.5) val n: Double,\n)",
             line = 2, column = 5, text = "min (1.5) is greater than max (0.5)",
         )
     }
 
     @Test
     fun `min equal to max and negative ranges are fine`() {
-        Harness.compileOk("class A(@IntRange(min = 5, max = 5) val a: Int, @LongRange(min = -9L, max = -1L) val b: Long)")
+        Harness.compileOk("class A(@Range(min = 5, max = 5) val a: Int, @Range(min = -9L, max = -1L) val b: Long, @DecimalRange(min = 1.0, max = 1.0) val c: Double)")
     }
 
     @Test
     fun `empty Distinct is an error`() {
         assertErrorAt(
-            "class A(\n    @Distinct(values = []) val s: String,\n)",
+            "class A(\n    @OneOf(values = []) val s: String,\n)",
             line = 2, column = 5, text = "at least one allowed value",
         )
         assertErrorAt(
-            "class A(\n    @IntDistinct(values = []) val n: Int,\n)",
+            "class A(\n    @OneOfIntegers(values = []) val n: Int,\n)",
             line = 2, column = 5, text = "at least one allowed value",
         )
     }
@@ -103,7 +131,7 @@ class FirErrorsTest {
     @Test
     fun `constraint on a property declared in the class body is an error`() {
         assertErrorAt(
-            "class A {\n    @field:IntRange(min = 1) val n: Int = 5\n}",
+            "class A {\n    @field:Range(min = 1) val n: Int = 5\n}",
             line = 2, column = 5, text = "only supported on primary constructor parameters",
         )
     }
@@ -111,11 +139,11 @@ class FirErrorsTest {
     @Test
     fun `constraint on a function or secondary constructor parameter is an error`() {
         assertErrorAt(
-            "fun f(@IntRange(min = 1) n: Int) = n",
+            "fun f(@Range(min = 1) n: Int) = n",
             line = 1, column = 7, text = "only supported on primary constructor parameters",
         )
         assertErrorAt(
-            "class A(val x: Int) {\n    constructor(@IntRange(min = 1) y: Long) : this(y.toInt())\n}",
+            "class A(val x: Int) {\n    constructor(@Range(min = 1) y: Long) : this(y.toInt())\n}",
             line = 2, column = 17, text = "only supported on primary constructor parameters",
         )
     }

@@ -7,7 +7,6 @@ import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.KtDiagnosticFactoryToRendererMap
 import org.jetbrains.kotlin.diagnostics.KtDiagnosticsContainer
 import org.jetbrains.kotlin.diagnostics.SourceElementPositioningStrategies
-import org.jetbrains.kotlin.diagnostics.error0
 import org.jetbrains.kotlin.diagnostics.error1
 import org.jetbrains.kotlin.diagnostics.error2
 import org.jetbrains.kotlin.diagnostics.reportOn
@@ -22,7 +21,6 @@ import org.jetbrains.kotlin.fir.analysis.extensions.FirAdditionalCheckersExtensi
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.declarations.FirValueParameter
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
-import org.jetbrains.kotlin.fir.expressions.FirCollectionLiteral
 import org.jetbrains.kotlin.fir.FirEvaluatorResult
 import org.jetbrains.kotlin.fir.expressions.FirExpressionEvaluator
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
@@ -30,11 +28,15 @@ import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrar
 import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.types.classId
 import org.jetbrains.kotlin.fir.types.coneType
+import org.jetbrains.kotlin.fir.expressions.FirCollectionLiteral
+import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
+import org.jetbrains.kotlin.fir.types.ConeKotlinType
+import org.jetbrains.kotlin.fir.types.ConeStarProjection
+import org.jetbrains.kotlin.fir.types.constructClassLikeType
+import org.jetbrains.kotlin.fir.types.isMarkedNullable
+import org.jetbrains.kotlin.fir.types.isSubtypeOf
 import org.jetbrains.kotlin.name.ClassId
-import org.jetbrains.kotlin.name.Name
-import org.jetbrains.kotlin.name.StandardClassIds
-import java.math.BigDecimal
-import java.util.regex.PatternSyntaxException
+import org.jetbrains.kotlin.name.FqName
 
 /**
  * Compile-time (FIR) checks of the constraint annotations themselves, reported at the
@@ -52,10 +54,9 @@ import java.util.regex.PatternSyntaxException
  * location in the same pass as Kotlin's own type errors; IR only runs on already-valid code.
  */
 private object FirValidationErrors : KtDiagnosticsContainer() {
-    val MISMATCHED_CONSTRAINT_TYPE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
-    val INVALID_REGEX by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
-    val RANGE_MIN_GREATER_THAN_MAX by error2<PsiElement, String, String>(SourceElementPositioningStrategies.DEFAULT)
-    val EMPTY_DISTINCT by error0<PsiElement>(SourceElementPositioningStrategies.DEFAULT)
+    val MISMATCHED_CONSTRAINT_TYPE by error2<PsiElement, String, String>(SourceElementPositioningStrategies.DEFAULT)
+    val INVALID_CONSTRAINT_ARGUMENT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val NULLABLE_TYPE_NOT_ALLOWED by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val UNSUPPORTED_CONSTRAINT_TARGET by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
@@ -65,20 +66,19 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
         override val MAP by KtDiagnosticFactoryToRendererMap("FieldValidator") { map ->
             map.put(
                 MISMATCHED_CONSTRAINT_TYPE,
-                "This constraint annotation applies to {0} properties, but the property has a different type.",
+                "@{0} applies to {1}, but the annotated type is different.",
+                CommonRenderers.STRING,
                 CommonRenderers.STRING,
             )
-            map.put(INVALID_REGEX, "Invalid regular expression: {0}", CommonRenderers.STRING)
+            map.put(INVALID_CONSTRAINT_ARGUMENT, "{0}", CommonRenderers.STRING)
             map.put(
-                RANGE_MIN_GREATER_THAN_MAX,
-                "@Range min ({0}) is greater than max ({1}), so no value can satisfy it.",
-                CommonRenderers.STRING,
+                NULLABLE_TYPE_NOT_ALLOWED,
+                "@{0} contradicts a nullable type (null would fail it). Declare the type as non-null.",
                 CommonRenderers.STRING,
             )
-            map.put(EMPTY_DISTINCT, "@Distinct needs at least one allowed value, otherwise no value can satisfy it.")
             map.put(
                 UNSUPPORTED_CONSTRAINT_TARGET,
-                "Constraints are only supported on primary constructor parameters ({0}). " +
+                "Constraints are only supported on primary constructor parameters and function parameters ({0}). " +
                     "Declare the value as a constructor parameter, for example `class A(@Range(min = 1) val x: Int)`.",
                 CommonRenderers.STRING,
             )
@@ -86,87 +86,74 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
     }
 }
 
-private const val ANNOTATIONS_PREFIX = "$ANNOTATIONS_PACKAGE."
+private val COLLECTION = ClassId.topLevel(FqName("kotlin.collections.Collection"))
+private val MAP = ClassId.topLevel(FqName("kotlin.collections.Map"))
+private val CHAR_SEQUENCE = ClassId.topLevel(FqName("kotlin.CharSequence"))
 
-/** The Kotlin type each constraint-annotation package is meant to be used on. */
-private val EXPECTED_TYPE_BY_ANNOTATION_PACKAGE: Map<String, ClassId> = mapOf(
-    "${ANNOTATIONS_PREFIX}numeric.int" to StandardClassIds.Int,
-    "${ANNOTATIONS_PREFIX}numeric.long" to StandardClassIds.Long,
-    "${ANNOTATIONS_PREFIX}numeric.double" to StandardClassIds.Double,
-    "${ANNOTATIONS_PREFIX}numeric.float" to StandardClassIds.Float,
-    "${ANNOTATIONS_PREFIX}numeric.short" to StandardClassIds.Short,
-    "${ANNOTATIONS_PREFIX}numeric.byte" to StandardClassIds.Byte,
-    "${ANNOTATIONS_PREFIX}string" to StandardClassIds.String,
-)
-
-private fun FirAnnotation.constraintClassId(): ClassId? =
-    annotationTypeRef.coneType.classId?.takeIf { it.packageFqName.asString().startsWith(ANNOTATIONS_PREFIX) }
-
-/** Evaluates the constant annotation argument [name] (`null` when absent or not a constant). */
-private fun FirAnnotation.evaluatedArgument(name: String, session: FirSession): Any? {
-    val result = FirExpressionEvaluator.evaluateAnnotationArguments(this, session)[Name.identifier(name)]
-    return (result as? FirEvaluatorResult.Evaluated)?.result
+/** What the constraint specs need to know about [this] type. */
+private fun ConeKotlinType.facts(session: FirSession): TypeFacts {
+    val expanded = fullyExpandedType(session)
+    fun isSubtype(id: ClassId, typeArguments: Int): Boolean = expanded.isSubtypeOf(
+        id.constructClassLikeType(Array(typeArguments) { ConeStarProjection }, isMarkedNullable = true), session,
+    )
+    return TypeFacts(
+        fqName = expanded.classId?.asFqNameString(),
+        isNullable = expanded.isMarkedNullable,
+        isText = isSubtype(CHAR_SEQUENCE, 0),
+        isCollection = isSubtype(COLLECTION, 1),
+        isMap = isSubtype(MAP, 2),
+    )
 }
 
-private fun Any?.literalValue(): Any? = (this as? FirLiteralExpression)?.value
+private fun FirAnnotation.specOrNull(): ConstraintSpec? {
+    val classId = annotationTypeRef.coneType.classId ?: return null
+    if (classId.packageFqName.asString() != ANNOTATIONS_PACKAGE) return null
+    return ConstraintSpecs.byName[classId.shortClassName.asString()]
+}
 
-/** Reports every problem with the constraint [annotations] found on a value of type [actualType]. */
+/** Evaluates every constant argument of this annotation into plain Kotlin values. */
+private fun FirAnnotation.plainValues(session: FirSession): AnnotationValues {
+    fun plain(element: Any?): Any? = when (element) {
+        is FirLiteralExpression -> element.value
+        is FirCollectionLiteral -> element.argumentList.arguments.map { plain(it) }
+        else -> null
+    }
+    val evaluated = FirExpressionEvaluator.evaluateAnnotationArguments(this, session)
+    return AnnotationValues(
+        evaluated.entries.associate { (name, result) ->
+            name.asString() to plain((result as? FirEvaluatorResult.Evaluated)?.result)
+        },
+    )
+}
+
+/** Reports every problem with the constraint [annotations] found on a value of type [type]. */
 context(context: CheckerContext, reporter: DiagnosticReporter)
-private fun checkAnnotations(annotations: List<FirAnnotation>, actualType: ClassId?) {
+private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinType) {
     val session = context.session
+    val facts = type.facts(session)
     annotations.forEach { annotation ->
-        val classId = annotation.constraintClassId() ?: return@forEach
+        val spec = annotation.specOrNull() ?: return@forEach
         val source = annotation.source ?: return@forEach
-        val packageName = classId.packageFqName.asString()
-        val expected = EXPECTED_TYPE_BY_ANNOTATION_PACKAGE[packageName] ?: return@forEach
 
-        if (actualType != expected) {
-            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE, expected.shortClassName.asString())
+        if (!spec.accepts.accepts(facts)) {
+            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE, spec.annotation, spec.accepts.description)
             return@forEach
         }
-
-        when (classId.shortClassName.asString()) {
-            "Pattern" -> {
-                val regex = annotation.evaluatedArgument("regex", session).literalValue() as? String
-                if (regex != null) {
-                    try {
-                        Regex(regex)
-                    } catch (e: PatternSyntaxException) {
-                        reporter.reportOn(source, FirValidationErrors.INVALID_REGEX, e.description ?: "invalid pattern")
-                    }
-                }
-            }
-
-            "Range" -> {
-                val min = annotation.evaluatedArgument("min", session).literalValue() as? Number
-                val max = annotation.evaluatedArgument("max", session).literalValue() as? Number
-                if (min != null && max != null && min.compareToDecimal(max) > 0) {
-                    reporter.reportOn(source, FirValidationErrors.RANGE_MIN_GREATER_THAN_MAX, min.toString(), max.toString())
-                }
-            }
-
-            "Distinct" -> {
-                val values = annotation.evaluatedArgument("values", session)
-                if (values is FirCollectionLiteral && values.argumentList.arguments.isEmpty()) {
-                    reporter.reportOn(source, FirValidationErrors.EMPTY_DISTINCT)
-                }
-            }
+        if (spec.rejectsNullable && facts.isNullable) {
+            reporter.reportOn(source, FirValidationErrors.NULLABLE_TYPE_NOT_ALLOWED, spec.annotation)
+            return@forEach
+        }
+        spec.validate(annotation.plainValues(session))?.let {
+            reporter.reportOn(source, FirValidationErrors.INVALID_CONSTRAINT_ARGUMENT, it)
         }
     }
-}
-
-/** Compares two numbers of the same kind without floating-point surprises; `NaN`/infinity compare as equal (skipped). */
-private fun Number.compareToDecimal(other: Number): Int = try {
-    BigDecimal(toString()).compareTo(BigDecimal(other.toString()))
-} catch (_: NumberFormatException) {
-    0
 }
 
 /** Reports a constraint annotation on something that is not a primary-constructor parameter. */
 context(context: CheckerContext, reporter: DiagnosticReporter)
 private fun reportUnsupportedTarget(annotations: List<FirAnnotation>, reason: String) {
     annotations.forEach { annotation ->
-        if (annotation.constraintClassId() == null) return@forEach
+        if (annotation.specOrNull() == null) return@forEach
         val source = annotation.source ?: return@forEach
         reporter.reportOn(source, FirValidationErrors.UNSUPPORTED_CONSTRAINT_TARGET, reason)
     }
@@ -181,12 +168,12 @@ private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirPr
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirProperty) {
         val annotations = declaration.annotations + declaration.backingField?.annotations.orEmpty()
-        if (annotations.none { it.constraintClassId() != null }) return
+        if (annotations.none { it.specOrNull() != null }) return
         val kind = declaration.source?.kind
         // Generated declarations (copy(), serializers, ...) copy annotations but are not user code.
         if (kind != KtRealSourceElementKind && kind !is KtFakeSourceElementKind.PropertyFromParameter) return
         if (kind is KtFakeSourceElementKind.PropertyFromParameter) {
-            checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType.classId)
+            checkAnnotations(annotations.distinctBy { it.source }, declaration.returnTypeRef.coneType)
         } else {
             reportUnsupportedTarget(annotations, "this is a property declared in the class body")
         }
@@ -197,12 +184,12 @@ private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirPr
 private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirValueParameter) {
-        if (declaration.annotations.none { it.constraintClassId() != null }) return
+        if (declaration.annotations.none { it.specOrNull() != null }) return
         // Parameters of generated functions (data class copy(), serialization constructors) copy annotations.
         if (declaration.source?.kind != KtRealSourceElementKind) return
         val owner = context.containingDeclarations.lastOrNull()
         if (owner is FirConstructorSymbol && owner.isPrimary) {
-            checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType.classId)
+            checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType)
         } else {
             reportUnsupportedTarget(declaration.annotations, "this parameter does not belong to a primary constructor")
         }

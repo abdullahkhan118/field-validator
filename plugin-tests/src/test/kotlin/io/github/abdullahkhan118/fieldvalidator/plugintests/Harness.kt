@@ -25,20 +25,7 @@ enum class PluginOrder(val registrars: () -> List<CompilerPluginRegistrar>) {
 @OptIn(ExperimentalCompilerApi::class)
 object Harness {
     /** Imports every snippet gets for free. */
-    private const val PRELUDE = """import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int.Range as IntRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int.Distinct as IntDistinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.long.Range as LongRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.long.Distinct as LongDistinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.double.Range as DoubleRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.double.Distinct as DoubleDistinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.float.Range as FloatRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.float.Distinct as FloatDistinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.short.Range as ShortRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.short.Distinct as ShortDistinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.byte.Range as ByteRange
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.byte.Distinct as ByteDistinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.string.Pattern
-import io.github.abdullahkhan118.fieldvalidator.annotations.string.Distinct
+    private const val PRELUDE = """import io.github.abdullahkhan118.fieldvalidator.annotations.*
 """
 
     /** Lines of [PRELUDE] before the snippet starts (the snippet's line 1 is `preludeLineCount() + 1`). */

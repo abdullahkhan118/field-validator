@@ -1,8 +1,9 @@
 package io.github.abdullahkhan118.fieldvalidator.sample
 
-import io.github.abdullahkhan118.fieldvalidator.annotations.numeric.int.Range
-import io.github.abdullahkhan118.fieldvalidator.annotations.string.Distinct
-import io.github.abdullahkhan118.fieldvalidator.annotations.string.Pattern
+import io.github.abdullahkhan118.fieldvalidator.annotations.Email
+import io.github.abdullahkhan118.fieldvalidator.annotations.OneOf
+import io.github.abdullahkhan118.fieldvalidator.annotations.Pattern
+import io.github.abdullahkhan118.fieldvalidator.annotations.Range
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -10,12 +11,12 @@ data class User(
     @field:Pattern(regex = "[A-Za-z ]{2,32}")
     val name: String,
 
-    @field:Pattern(regex = "[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+    @field:Email
     val email: String,
 
     @field:Range(min = 18, max = 150)
     val age: Int,
 
-    @field:Distinct(values = ["ADMIN", "USER", "GUEST"])
+    @field:OneOf(values = ["ADMIN", "USER", "GUEST"])
     val role: String,
 )

@@ -2,18 +2,37 @@ package io.github.abdullahkhan118.fieldvalidator.sample
 
 import io.github.abdullahkhan118.fieldvalidator.runtime.ValidationException
 import kotlinx.serialization.json.Json
+import java.time.LocalDate
 
-/** Shows a valid object, an invalid one, `copy()` and JSON decoding. Run with `./gradlew :sample:run`. */
+/** Shows valid and invalid objects, copy(), JSON decoding, many constraint kinds and a list of users. */
 fun main() {
     val ada = User(name = "Ada Lovelace", email = "ada@example.com", age = 36, role = "ADMIN")
-    println("valid:    $ada")
+    println("valid:        $ada")
 
-    attempt("invalid:  ") { User(name = "1", email = "ada@example.com", age = 36, role = "ADMIN") }
-    attempt("copy():   ") { ada.copy(age = 500) }
+    attempt("invalid:      ") { User(name = "1", email = "ada@example.com", age = 36, role = "ADMIN") }
+    attempt("bad e-mail:   ") { User(name = "Ada", email = "not-an-email", age = 36, role = "ADMIN") }
+    attempt("copy():       ") { ada.copy(age = 500) }
 
     val json = Json { ignoreUnknownKeys = true }
-    println("decoded:  " + json.decodeFromString<User>("""{"name":"Alan Turing","email":"alan@example.com","age":41,"role":"USER"}"""))
-    attempt("decoding: ") { json.decodeFromString<User>("""{"name":"Alan Turing","email":"alan@example.com","age":3,"role":"USER"}""") }
+    println("decoded:      " + json.decodeFromString<User>("""{"name":"Alan Turing","email":"alan@example.com","age":41,"role":"USER"}"""))
+    attempt("decoding:     ") { json.decodeFromString<User>("""{"name":"Alan Turing","email":"alan@example.com","age":3,"role":"USER"}""") }
+
+    println("team:         " + Team("Analytical Engine", listOf(ada)).members.size + " member(s)")
+    attempt("empty team:   ") { Team("Analytical Engine", emptyList()) }
+    attempt("blank name:   ") { Team("   ", listOf(ada)) }
+
+    val product = { price: Double, stock: Int, tags: List<String>, slug: String ->
+        Product(
+            slug = slug, title = "Difference Engine", tags = tags, currency = "GBP", price = price, stock = stock,
+            rating = 5, weightGrams = 250_000, status = "PUBLISHED", supportEmail = "help@example.com",
+            createdOn = LocalDate.of(2020, 1, 1), termsAccepted = true,
+        )
+    }
+    println("product:      " + product(99.5, 3, listOf("math"), "difference-engine").slug)
+    attempt("free product: ") { product(0.0, 3, listOf("math"), "difference-engine").slug }
+    attempt("no tags:      ") { product(99.5, 3, emptyList(), "difference-engine").slug }
+    attempt("bad slug:     ") { product(99.5, 3, listOf("math"), "difference engine!").slug }
+    attempt("negative stock") { product(99.5, -1, listOf("math"), "difference-engine").slug }
 }
 
 private fun attempt(label: String, block: () -> Any) {
@@ -21,6 +40,6 @@ private fun attempt(label: String, block: () -> Any) {
         println(label + block())
     } catch (e: ValidationException) {
         // The message names class, property and constraint, never the offending value.
-        println(label + "rejected -> " + e.message)
+        println("$label rejected -> ${e.message}")
     }
 }

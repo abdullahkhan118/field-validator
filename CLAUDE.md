@@ -45,8 +45,10 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
 
 ## How the plugin works (`compiler-plugin/.../compilerplugin`)
 
-- `Constraints.kt` decodes annotation `IrConstructorCall`s into `Constraint` objects (by the
-  annotation class's fq name; numeric kind comes from the `numeric.<type>` package).
+- `ConstraintSpec.kt` is the single table of constraints: per annotation, which `TypeCategory` it
+  accepts, which runtime function implements it, how its arguments are passed, and how to validate
+  the arguments at compile time. Used by both the FIR checker and the IR extension.
+- `Constraints.kt` decodes annotation `IrConstructorCall`s into `DecodedConstraint`s.
 - `ValidatedIrGenerationExtension.kt` finds, per class, the primary-constructor parameters with
   constraints. Annotations are merged from three IR places (parameter, property, backing field)
   and de-duplicated, because K2 mirrors a parameter annotation onto the property.
@@ -58,13 +60,15 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
     the same checks are appended; if we run first, serialization copies our init block. Both
     plugin orders are tested (`SerializationTest`).
 - `ValidatedFirCheckers.kt` reports compile errors (FIR) with real source locations.
-- Checks call `runtime/.../Checks.kt` (`checkRange` per numeric type, `checkPattern`,
-  `checkDistinct`). They are fail-fast, treat `null` as valid, and never put the value in messages.
-  `Checks.kt` is a template-expanded file: edit all overloads consistently.
+- Checks call `runtime/.../Checks.kt` (overloaded per type; the IR picks the overload whose `value`
+  parameter accepts the property type, exact nullability first). They are fail-fast, treat `null` as
+  valid, and never put the value in messages. `Checks.kt` is GENERATED: edit
+  `runtime/tools/generate_checks.py` and run `python3 runtime/tools/generate_checks.py`.
 
 ## Adding a new constraint
 
 1. Annotation in `annotations` (SOURCE retention; targets VALUE_PARAMETER, FIELD, PROPERTY).
-2. Decode it in `Constraints.kt` (`toConstraint`), add a `Constraint` subclass.
-3. Add the runtime check function(s) in `runtime` and emit the call in `ClassProcessor.checkCall`.
-4. Add FIR validation (Phase 4 checkers) and tests in `plugin-tests`.
+2. Add its `ConstraintSpec` in `ConstraintSpec.kt` (type category, runtime function, extra args, argument validation).
+3. Add the runtime check function(s) to `runtime/tools/generate_checks.py` and regenerate (first four
+   parameters are always `className, property, message, value`; extras follow; a `vararg` goes last).
+4. Add tests in `plugin-tests` (valid, violation, message, and FIR error cases) and an example in `sample`.

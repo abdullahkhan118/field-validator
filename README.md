@@ -4,14 +4,18 @@
 annotations; the compiler inserts the checks into the class's own constructor path.
 
 ```kotlin
+import io.github.abdullahkhan118.fieldvalidator.annotations.*
+
 class User(
     @Pattern("[A-Za-z ]{2,32}") private val name: String,
     @Range(min = 18, max = 150) val age: Int,
-    @Distinct(["ADMIN", "USER"]) val role: String,
+    @OneOf(["ADMIN", "USER"]) val role: String,
+    @Email val email: String,
+    @Size(max = 5) val nicknames: List<String>,
 )
 
-User("Ada Lovelace", 36, "ADMIN")   // ok
-User("Ada Lovelace", 7, "ADMIN")    // ValidationException: User.age: must be in 18..150
+User("Ada Lovelace", 36, "ADMIN", "ada@example.com", listOf("Ada"))   // ok
+User("Ada Lovelace", 7, "ADMIN", "ada@example.com", emptyList())      // ValidationException: User.age: must be in 18..150
 // copy(), secondary constructors and JSON decoding are checked the same way
 ```
 
@@ -80,7 +84,7 @@ and value classes only run `init` blocks).
 - `null` passes every constraint (constraints describe the value when there is one).
 - Fail-fast: the first violated constraint throws, in parameter then annotation order.
 - Checked at construction only: a later assignment to a `var` is not intercepted.
-- Only primary-constructor parameters can carry constraints (body-declared properties are a compile error).
+- Only primary-constructor parameters can carry constraints for now (body-declared properties are a compile error).
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
 - **Version-locked to Kotlin 2.5.x**, and JVM-only (the Gradle plugin refuses to apply otherwise).
@@ -126,22 +130,50 @@ The jars are also attached to each [GitHub Release](https://github.com/abdullahk
 
 ## Constraint reference
 
-All annotations go on a **primary-constructor parameter** (also `@property:` / `@field:`).
+One flat package: `io.github.abdullahkhan118.fieldvalidator.annotations`. Put a constraint on a
+**primary-constructor parameter** (also written `@property:` / `@field:`). The plugin picks the check from the
+property's type, and using an annotation on a type it does not support is a compile error.
+`null` passes every constraint, except `@NotEmpty` / `@NotBlank`, which are compile errors on nullable types.
+Each annotation takes an optional `message` that replaces the default text.
 
-| Annotation | Package | On | Meaning |
+| Annotation | Applies to | Passes when | Default message |
 |---|---|---|---|
-| `@Range(min, max)` | `annotations.numeric.{int,long,double,float,short,byte}` | the matching numeric type | `min <= value <= max`, omitted bound = unbounded, `NaN` fails |
-| `@Distinct(values)` | `annotations.numeric.*` | numeric types | value is one of `values` |
-| `@Distinct(values)` | `annotations.string` | `String` | value is one of `values` (case sensitive) |
-| `@Pattern(regex)` | `annotations.string` | `String` | the **whole** string matches `regex` |
+| `@Range(min, max)` | `Byte`, `Short`, `Int`, `Long` | `min <= value <= max`; an omitted bound is unbounded | `must be in 18..150`, `must be at least 18`, `must be at most 150` |
+| `@DecimalRange(min, max, minInclusive, maxInclusive)` | `Float`, `Double` | between the bounds; `NaN` fails | `must be in (0.0, 1.5]` |
+| `@Positive` / `@PositiveOrZero` | any number | `> 0` / `>= 0` | `must be positive` |
+| `@Negative` / `@NegativeOrZero` | any number | `< 0` / `<= 0` | `must be negative` |
+| `@NonZero` | any number | `!= 0` | `must not be zero` |
+| `@OneOfIntegers(values)` | `Byte`, `Short`, `Int`, `Long` | value is listed | `must be one of [1, 2, 3]` |
+| `@OneOfDecimals(values)` | `Float`, `Double` | value is listed | `must be one of [0.1, 0.5]` |
+| `@OneOf(values)` | `String` | value is listed (case sensitive) | `must be one of [ADMIN, USER]` |
+| `@Pattern(regex, ignoreCase)` | `String` | the **whole** string matches | `does not match pattern '[a-z]+'` |
+| `@NotBlank` | `String` (non-null) | has a non-whitespace character | `must not be blank` |
+| `@Email` | `String` | looks like `local@domain.tld` | `must be a valid email address` |
+| `@Size(min, max)` | `String`, `Collection` (`List`, `Set`, ...), `Map`, arrays | length or size in range | `size must be in 1..5`, `length must be exactly 3` |
+| `@FixedSize(n)` | same as `@Size` | exactly `n` | `size must be exactly 3` |
+| `@NotEmpty` | same as `@Size` (non-null) | not empty | `must not be empty` |
+| `@AssertTrue` / `@AssertFalse` | `Boolean` | the value is `true` / `false` | `must be true` |
+| `@Past` / `@PastOrPresent` | `LocalDate`, `LocalDateTime`, `Instant`, `ZonedDateTime`, `OffsetDateTime`, `java.util.Date` | before now / before or at now | `must be in the past` |
+| `@Future` / `@FutureOrPresent` | same as `@Past` | after now / at or after now | `must be in the future` |
 
-Each takes an optional `message` that replaces the default text:
+Notes:
+- **Names:** `@OneOf` was called `@Distinct` in earlier previews (renamed: "distinct" suggests uniqueness), and the six
+  per-type `Range`/`Distinct` packages became one `@Range` (integers) plus `@DecimalRange` (floating point).
+  `@Min` / `@Max` from Jakarta are `@Range(min = ...)` / `@Range(max = ...)`.
+- **Lists of objects:** a `List<User>` needs no cascade annotation, every `User` validates itself when it is built.
+  The list itself can carry `@Size`, `@FixedSize` or `@NotEmpty`. Uniqueness is what `Set` is for.
+- **Time:** "now" comes from `ValidationClock.clock` (the system clock by default; set it in tests).
+  The check runs at construction, not continuously.
+- **Arguments are checked at compile time:** an invalid regex, `min > max`, an empty `@OneOf`, a negative size, or
+  an unsatisfiable `@DecimalRange` is a compile error at the annotation.
 
 ```kotlin
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
 
 A violation throws `ValidationException`; `exception.result.errors` holds `ValidationError(field, message, className)`.
+A larger runnable example is in [`sample/`](sample/src/main/kotlin/io/github/abdullahkhan118/fieldvalidator/sample/Showcase.kt):
+`./gradlew :sample:run`.
 
 ## Comparison
 
@@ -180,7 +212,7 @@ Out of scope for now:
 - collect-all-violations mode, Kotlin Multiplatform targets, custom user-defined constraints,
   cross-field rules (`endDate > startDate`), validation of properties declared in the class body;
 - **auto-generated tests** for constrained classes (valid instance plus boundary and invalid cases per constraint);
-- a **detekt rule** (repurposed `:detekt-rules`) that flags hardcoded literal arguments violating a class's constraints;
+- a **detekt rule** (`:detekt-rules` is currently an empty rule set; the old type-mismatch rule is superseded by compile errors) that flags hardcoded literal arguments violating a class's constraints;
 - an **IntelliJ plugin** with inspections and quick fixes (generate tests, highlight invalid literals).
 
 ## Contributing

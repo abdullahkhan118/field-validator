@@ -1,0 +1,47 @@
+package io.github.abdullahkhan118.fieldvalidator.sample
+
+import io.github.abdullahkhan118.fieldvalidator.annotations.AssertTrue
+import io.github.abdullahkhan118.fieldvalidator.annotations.DecimalRange
+import io.github.abdullahkhan118.fieldvalidator.annotations.Email
+import io.github.abdullahkhan118.fieldvalidator.annotations.FixedSize
+import io.github.abdullahkhan118.fieldvalidator.annotations.NotBlank
+import io.github.abdullahkhan118.fieldvalidator.annotations.NotEmpty
+import io.github.abdullahkhan118.fieldvalidator.annotations.OneOf
+import io.github.abdullahkhan118.fieldvalidator.annotations.OneOfIntegers
+import io.github.abdullahkhan118.fieldvalidator.annotations.Past
+import io.github.abdullahkhan118.fieldvalidator.annotations.Pattern
+import io.github.abdullahkhan118.fieldvalidator.annotations.Positive
+import io.github.abdullahkhan118.fieldvalidator.annotations.Range
+import io.github.abdullahkhan118.fieldvalidator.annotations.Size
+import java.time.LocalDate
+
+/** Every kind of constraint on one class. Constructing an instance with a bad value throws. */
+class Product(
+    /** Letters and dashes only, case-insensitive. */
+    @Pattern("[a-z-]+", ignoreCase = true) val slug: String,
+    /** At least one visible character. */
+    @NotBlank val title: String,
+    /** Between 1 and 5 tags, none of them required to be unique here (use a `Set` for that). */
+    @Size(min = 1, max = 5) val tags: List<String>,
+    /** Exactly 3 characters, e.g. a currency code. */
+    @FixedSize(3) val currency: String,
+    /** Money amount: greater than zero, at most 1,000,000 (exclusive upper bound not needed here). */
+    @DecimalRange(min = 0.0, max = 1_000_000.0, minInclusive = false) val price: Double,
+    /** Stock level: whole numbers from zero up. */
+    @Range(min = 0) val stock: Int,
+    /** Only these star ratings exist. */
+    @OneOfIntegers([1, 2, 3, 4, 5]) val rating: Int,
+    @Positive val weightGrams: Long,
+    @OneOf(["DRAFT", "PUBLISHED", "ARCHIVED"]) val status: String,
+    @Email val supportEmail: String,
+    @Past val createdOn: LocalDate,
+    @AssertTrue val termsAccepted: Boolean,
+    /** Optional: `null` passes, a non-null value must still be a non-empty list. */
+    val relatedIds: List<Long>? = null,
+)
+
+/** A class holding a list of self-validating objects, plus rules on the list itself. */
+class Team(
+    @NotBlank val name: String,
+    @NotEmpty @Size(max = 10) val members: List<User>,
+)

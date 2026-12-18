@@ -35,6 +35,7 @@ import org.jetbrains.kotlin.ir.expressions.IrGetValue
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.types.IrType
+import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 import org.jetbrains.kotlin.ir.types.classFqName
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isMarkedNullable
@@ -90,7 +91,7 @@ private class ParameterConstraints(
     val parameter: IrValueParameter,
     /** The property declared by this parameter, or `null` for a plain parameter. */
     val property: IrProperty?,
-    val constraints: List<Constraint>,
+    val constraints: List<DecodedConstraint>,
 )
 
 @OptIn(UnsafeDuringIrConstructionAPI::class)
@@ -185,68 +186,44 @@ private class ClassProcessor(
         entry: ParameterConstraints,
         value: IrExpression,
         valueType: IrType,
-        constraint: Constraint,
+        constraint: DecodedConstraint,
     ): IrExpression? {
-        val property = entry.parameter.name.asString()
-        return when (constraint) {
-            is RangeConstraint -> {
-                val function = runtimeFunction("checkRange", valueType) ?: return null
-                builder.irCall(function).apply {
-                    arguments[0] = builder.irString(displayName)
-                    arguments[1] = builder.irString(property)
-                    arguments[2] = builder.irString(constraint.message)
-                    arguments[3] = value
-                    arguments[4] = builder.numericConstant(constraint.kind, constraint.min ?: constraint.kind.defaultMin())
-                    arguments[5] = builder.numericConstant(constraint.kind, constraint.max ?: constraint.kind.defaultMax())
-                }
-            }
-
-            is PatternConstraint -> {
-                val function = runtimeFunction("checkPattern", valueType) ?: return null
-                builder.irCall(function).apply {
-                    arguments[0] = builder.irString(displayName)
-                    arguments[1] = builder.irString(property)
-                    arguments[2] = builder.irString(constraint.message)
-                    arguments[3] = value
-                    arguments[4] = builder.irString(constraint.regex)
-                }
-            }
-
-            is DistinctConstraint -> {
-                val function = runtimeFunction("checkDistinct", valueType) ?: return null
-                val varargParameter = function.owner.parameters.last()
-                val elements = constraint.values.map { builder.constantFor(constraint.kind, it) }
-                builder.irCall(function).apply {
-                    arguments[0] = builder.irString(displayName)
-                    arguments[1] = builder.irString(property)
-                    arguments[2] = builder.irString(constraint.message)
-                    arguments[3] = value
-                    arguments[4] = IrVarargImpl(
-                        builder.startOffset, builder.endOffset, varargParameter.type, varargParameter.varargElementType!!, elements,
-                    )
-                }
+        val function = runtimeFunction(constraint.spec.function, valueType) ?: return null
+        val extras = constraint.spec.extras(constraint.values)
+        val varargParameter = function.owner.parameters.last()
+        return builder.irCall(function).apply {
+            arguments[0] = builder.irString(displayName)
+            arguments[1] = builder.irString(entry.parameter.name.asString())
+            arguments[2] = builder.irString(constraint.values.message)
+            arguments[3] = value
+            extras.forEachIndexed { index, extra ->
+                arguments[4 + index] = builder.argument(extra, varargParameter)
             }
         }
     }
 
-    /** Finds the runtime overload whose `value` parameter matches [valueType] (exact nullability first). */
-    private fun runtimeFunction(name: String, valueType: IrType): IrSimpleFunctionSymbol? {
-        val candidates = finder.findFunctions(CallableId(FqName(RUNTIME_PACKAGE), Name.identifier(name)))
-            .filter { it.owner.parameters.getOrNull(3)?.type?.classOrNull == valueType.classOrNull }
-        return candidates.firstOrNull { it.owner.parameters[3].type.isMarkedNullable() == valueType.isMarkedNullable() }
-            ?: candidates.firstOrNull { it.owner.parameters[3].type.isMarkedNullable() }
+    private fun IrBuilderWithScope.argument(arg: Arg, lastParameter: IrValueParameter): IrExpression = when (arg) {
+        is Arg.Long -> irLong(arg.value)
+        is Arg.Int -> irInt(arg.value)
+        is Arg.Double -> IrConstImpl.double(startOffset, endOffset, builtIns.doubleType, arg.value)
+        is Arg.Boolean -> IrConstImpl.boolean(startOffset, endOffset, builtIns.booleanType, arg.value)
+        is Arg.Text -> irString(arg.value)
+        is Arg.Longs -> vararg(lastParameter, arg.values.map { irLong(it) })
+        is Arg.Doubles -> vararg(lastParameter, arg.values.map { IrConstImpl.double(startOffset, endOffset, builtIns.doubleType, it) })
+        is Arg.Texts -> vararg(lastParameter, arg.values.map { irString(it) })
     }
 
-    private fun IrBuilderWithScope.constantFor(kind: NumericKind?, value: Any?): IrExpression =
-        if (kind == null) irString(value as String) else numericConstant(kind, value ?: kind.defaultMin())
+    private fun IrBuilderWithScope.vararg(parameter: IrValueParameter, elements: List<IrExpression>): IrExpression =
+        IrVarargImpl(startOffset, endOffset, parameter.type, parameter.varargElementType!!, elements)
 
-    private fun IrBuilderWithScope.numericConstant(kind: NumericKind, value: Any): IrExpression = when (kind) {
-        NumericKind.INT -> irInt(value as Int)
-        NumericKind.LONG -> irLong(value as Long)
-        NumericKind.DOUBLE -> IrConstImpl.double(startOffset, endOffset, builtIns.doubleType, value as Double)
-        NumericKind.FLOAT -> IrConstImpl.float(startOffset, endOffset, builtIns.floatType, value as Float)
-        NumericKind.SHORT -> irShort(value as Short)
-        NumericKind.BYTE -> irByte(value as Byte)
+    /** Finds the runtime overload whose `value` parameter accepts [valueType] (exact nullability first). */
+    private fun runtimeFunction(name: String, valueType: IrType): IrSimpleFunctionSymbol? {
+        val candidates = finder.findFunctions(CallableId(FqName(RUNTIME_PACKAGE), Name.identifier(name))).filter {
+            val parameterClass = it.owner.parameters.getOrNull(3)?.type?.classOrNull ?: return@filter false
+            valueType.classOrNull == parameterClass || valueType.isSubtypeOfClass(parameterClass)
+        }
+        return candidates.firstOrNull { it.owner.parameters[3].type.isMarkedNullable() == valueType.isMarkedNullable() }
+            ?: candidates.firstOrNull { it.owner.parameters[3].type.isMarkedNullable() }
     }
 }
 

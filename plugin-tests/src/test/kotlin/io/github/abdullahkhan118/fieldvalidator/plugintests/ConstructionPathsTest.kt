@@ -14,7 +14,7 @@ class ConstructionPathsTest {
     fun `valid values create an instance`() {
         val result = Harness.compileOk(
             """
-            class User(@Pattern("[A-Za-z ]{2,32}") val name: String, @IntRange(min = 18, max = 150) val age: Int)
+            class User(@Pattern("[A-Za-z ]{2,32}") val name: String, @Range(min = 18, max = 150) val age: Int)
             fun ok() = User("Ada Lovelace", 36)
             """.trimIndent(),
         )
@@ -25,7 +25,7 @@ class ConstructionPathsTest {
     fun `private val is checked`() {
         val result = Harness.compileOk(
             """
-            class Secret(@IntRange(min = 1, max = 5) private val level: Int) { fun level() = level }
+            class Secret(@Range(min = 1, max = 5) private val level: Int) { fun level() = level }
             fun ok() = Secret(3)
             fun bad() = Secret(6)
             """.trimIndent(),
@@ -39,7 +39,7 @@ class ConstructionPathsTest {
         val result = Harness.compileOk(
             """
             var sideEffect = 0
-            class Plain(@IntRange(min = 1, max = 5) amount: Int) { val doubled = amount * 2.also { sideEffect++ } }
+            class Plain(@Range(min = 1, max = 5) amount: Int) { val doubled = amount * 2.also { sideEffect++ } }
             fun ok() = Plain(3)
             fun bad() = Plain(0)
             fun sideEffects() = sideEffect
@@ -55,7 +55,7 @@ class ConstructionPathsTest {
     fun `copy of a data class with an invalid value throws`() {
         val result = Harness.compileOk(
             """
-            data class Person(@IntRange(min = 0, max = 150) val age: Int, val name: String)
+            data class Person(@Range(min = 0, max = 150) val age: Int, val name: String)
             fun ok() = Person(10, "a").copy(age = 20)
             fun bad() = Person(10, "a").copy(age = 200)
             """.trimIndent(),
@@ -68,7 +68,7 @@ class ConstructionPathsTest {
     fun `secondary constructors delegate to the checked primary constructor`() {
         val result = Harness.compileOk(
             """
-            class Temp(@IntRange(min = -50, max = 60) val celsius: Int) {
+            class Temp(@Range(min = -50, max = 60) val celsius: Int) {
                 constructor(fahrenheit: Double) : this(((fahrenheit - 32) * 5 / 9).toInt())
             }
             fun ok() = Temp(100.0)
@@ -84,18 +84,18 @@ class ConstructionPathsTest {
         val result = Harness.compileOk(
             """
             class Outer(val tag: String) {
-                class Nested(@IntRange(min = 1, max = 3) val n: Int)
-                inner class Inner(@IntRange(min = 1, max = 3) val n: Int)
+                class Nested(@Range(min = 1, max = 3) val n: Int)
+                inner class Inner(@Range(min = 1, max = 3) val n: Int)
                 fun inner(n: Int) = Inner(n)
             }
-            class Box<T>(val item: T, @IntRange(min = 1, max = 3) val count: Int)
+            class Box<T>(val item: T, @Range(min = 1, max = 3) val count: Int)
             fun nestedOk() = Outer.Nested(2)
             fun nestedBad() = Outer.Nested(9)
             fun innerOk() = Outer("x").inner(2)
             fun innerBad() = Outer("x").inner(9)
             fun genericOk() = Box("a", 2)
             fun genericBad() = Box("a", 9)
-            fun localBad(): Any { class Local(@IntRange(min = 1, max = 3) val n: Int); return Local(9) }
+            fun localBad(): Any { class Local(@Range(min = 1, max = 3) val n: Int); return Local(9) }
             """.trimIndent(),
         )
         listOf("nestedOk", "innerOk", "genericOk").forEach { result.assertValid(it) }
@@ -110,10 +110,10 @@ class ConstructionPathsTest {
         val result = Harness.compileOk(
             """
             class Opt(
-                @IntRange(min = 1, max = 3) val a: Int?,
+                @Range(min = 1, max = 3) val a: Int?,
                 @Pattern("[a-z]+") val b: String?,
-                @Distinct(["x", "y"]) val c: String?,
-                @LongDistinct([1L]) val d: Long?,
+                @OneOf(["x", "y"]) val c: String?,
+                @OneOfIntegers([1L]) val d: Long?,
             )
             fun allNull() = Opt(null, null, null, null)
             fun badNonNull() = Opt(9, null, null, null)
@@ -128,9 +128,9 @@ class ConstructionPathsTest {
         val result = Harness.compileOk(
             """
             class Placements(
-                @IntRange(min = 1, max = 3) val onParam: Int,
-                @property:IntRange(min = 1, max = 3) val onProperty: Int,
-                @field:IntRange(min = 1, max = 3) val onField: Int,
+                @Range(min = 1, max = 3) val onParam: Int,
+                @property:Range(min = 1, max = 3) val onProperty: Int,
+                @field:Range(min = 1, max = 3) val onField: Int,
             )
             fun ok() = Placements(1, 2, 3)
             fun badParam() = Placements(9, 2, 3)
@@ -148,7 +148,7 @@ class ConstructionPathsTest {
     fun `constraints are checked in declaration order and only the first violation is reported`() {
         val result = Harness.compileOk(
             """
-            class Two(@IntRange(min = 1, max = 3) val first: Int, @IntRange(min = 1, max = 3) val second: Int)
+            class Two(@Range(min = 1, max = 3) val first: Int, @Range(min = 1, max = 3) val second: Int)
             fun bothBad() = Two(9, 9)
             """.trimIndent(),
         )
@@ -159,8 +159,8 @@ class ConstructionPathsTest {
     fun `superclass is checked before the subclass`() {
         val result = Harness.compileOk(
             """
-            open class Base(@IntRange(min = 1, max = 3) val a: Int)
-            class Derived(a: Int, @IntRange(min = 1, max = 3) val b: Int) : Base(a)
+            open class Base(@Range(min = 1, max = 3) val a: Int)
+            class Derived(a: Int, @Range(min = 1, max = 3) val b: Int) : Base(a)
             fun bothBad() = Derived(9, 9)
             fun subBad() = Derived(1, 9)
             fun ok() = Derived(1, 1)
@@ -175,7 +175,7 @@ class ConstructionPathsTest {
     fun `value classes are checked`() {
         val result = Harness.compileOk(
             """
-            @JvmInline value class Percent(@IntRange(min = 0, max = 100) val value: Int)
+            @JvmInline value class Percent(@Range(min = 0, max = 100) val value: Int)
             fun ok() = Percent(50).value
             fun bad() = Percent(500).value
             """.trimIndent(),
@@ -190,8 +190,8 @@ class ConstructionPathsTest {
             """
             class Account(
                 @Pattern("[a-z]+@[a-z]+\\.com") val email: String,
-                @IntRange(min = 18, max = 150) val age: Int,
-                @Distinct(["ADMIN", "USER"]) val role: String,
+                @Range(min = 18, max = 150) val age: Int,
+                @OneOf(["ADMIN", "USER"]) val role: String,
             )
             fun badEmail() = Account("SECRET-VALUE-123", 30, "USER")
             fun badAge() = Account("a@b.com", 424242, "USER")
@@ -213,7 +213,7 @@ class ConstructionPathsTest {
     fun `a custom message replaces the default text`() {
         val result = Harness.compileOk(
             """
-            class Custom(@IntRange(min = 1, max = 3, message = "pick one to three") val n: Int)
+            class Custom(@Range(min = 1, max = 3, message = "pick one to three") val n: Int)
             fun bad() = Custom(9)
             """.trimIndent(),
         )
