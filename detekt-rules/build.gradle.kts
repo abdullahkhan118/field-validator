@@ -1,10 +1,11 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    alias(libs.plugins.kotlin.jvm)
 }
 
 dependencies {
-    // Provided by the detekt Gradle plugin's runtime classpath — must not be bundled, same
-    // reasoning as :compiler-plugin's compileOnly(kotlin-compiler-embeddable).
+    // Provided by the detekt Gradle plugin's runtime classpath, must not be bundled.
     compileOnly(libs.detekt.api)
 
     testImplementation(libs.detekt.test)
@@ -14,7 +15,10 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 tasks.test {
     useJUnitPlatform()

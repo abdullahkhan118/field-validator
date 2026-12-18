@@ -1,0 +1,27 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+}
+
+dependencies {
+    // Resolved to the :compiler-plugin included build by dependency substitution.
+    testImplementation("${project.group}:compiler-plugin:${project.version}")
+    testImplementation(project(":annotations"))
+    testImplementation(project(":runtime"))
+    testImplementation(libs.kctfork.core)
+    testImplementation(libs.kotlin.compiler.embeddable)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
+
+tasks.test {
+    useJUnitPlatform()
+}

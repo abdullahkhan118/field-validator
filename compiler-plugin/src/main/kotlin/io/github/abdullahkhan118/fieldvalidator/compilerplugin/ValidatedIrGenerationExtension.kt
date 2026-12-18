@@ -8,6 +8,7 @@ import org.jetbrains.kotlin.ir.builders.irGet
 import org.jetbrains.kotlin.ir.builders.irGetObject
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationContainer
+import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
 import org.jetbrains.kotlin.ir.expressions.IrBlockBody
@@ -91,7 +92,7 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
         // An IrModuleFragment is just a list of IrFiles; each IrFile is itself a declaration
         // container (top-level classes/functions/properties live directly in it), so the actual
         // walk starts at processContainer for each file.
-        moduleFragment.files.forEach { file -> processContainer(file, pluginContext) }
+        moduleFragment.files.forEach { file -> processContainer(file, file, pluginContext) }
     }
 
     /**
@@ -99,15 +100,15 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
      * or a class nested inside one) so that nested/inner classes get a matching validator
      * injected too, not just top-level ones.
      */
-    private fun processContainer(container: IrDeclarationContainer, pluginContext: IrPluginContext) {
+    private fun processContainer(container: IrDeclarationContainer, file: IrFile, pluginContext: IrPluginContext) {
         // A container's `declarations` mixes classes, top-level functions, and top-level
         // properties together (see .claude/references/ir-extension-patterns.md for how you'd
         // instead target IrSimpleFunction/IrProperty) — filter down to just the classes, since
         // [injectValidationCall] only ever has something to do for a class.
         container.declarations.filterIsInstance<IrClass>().forEach { irClass ->
-            injectValidationCall(irClass, pluginContext)
+            injectValidationCall(irClass, file, pluginContext)
             // Recursing costs nothing and keeps nested classes covered too.
-            processContainer(irClass, pluginContext)
+            processContainer(irClass, file, pluginContext)
         }
     }
 
@@ -150,7 +151,7 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
      * }
      * ```
      */
-    private fun injectValidationCall(irClass: IrClass, pluginContext: IrPluginContext) {
+    private fun injectValidationCall(irClass: IrClass, file: IrFile, pluginContext: IrPluginContext) {
         val constructor = irClass.primaryConstructor ?: return
         // A constructor's body is almost always an IrBlockBody (a flat, mutable statement
         // list) at this stage of compilation; the cast is defensive, not expected to fail.
@@ -179,7 +180,7 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
         // it `private`) — visibility is a source-level call-resolution concept the frontend
         // enforces, not a property of the IR declaration itself, so it doesn't affect a
         // programmatically-built IrCall like the one below.
-        val validatorClassSymbol = pluginContext.referenceClass(validatorClassId) ?: return
+        val validatorClassSymbol = pluginContext.finderForSource(file).findClass(validatorClassId) ?: return
         // Kotlin equivalent: what the compiler does when you type `UserValidator.validate` and
         // it resolves to a specific member function.
         // The generated Validator object has exactly one function we care about, "validate";
@@ -209,13 +210,13 @@ class ValidatedIrGenerationExtension : IrGenerationExtension {
             // the object's singleton instance) — `UserValidator` is a Kotlin `object`, so calling
             // one of its member functions means the call's dispatch receiver is that singleton,
             // not `this`. irGetObject is the IR equivalent of writing `UserValidator` by itself.
-            dispatchReceiver = builder.irGetObject(validatorClassSymbol)
+            arguments[0] = builder.irGetObject(validatorClassSymbol)
             // Kotlin equivalent: the sub-expression `this`, passed as validate's single
             // argument. The single `target: User` parameter of `validate` is `this` — the
             // instance whose constructor we're currently inside. putValueArgument(0, ...) fills
             // the function's first (here, only) value parameter; irGet reads a value out of an
             // existing IR value (thisReceiver), the same way an ordinary variable read does.
-            putValueArgument(0, builder.irGet(thisReceiver))
+            arguments[1] = builder.irGet(thisReceiver)
         }
 
         // Kotlin equivalent: appending `UserValidator.validate(this)` as the last statement of a

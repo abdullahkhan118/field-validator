@@ -1,17 +1,19 @@
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21" apply false
-    id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
-    id("io.gitlab.arturbosch.detekt") version "1.23.7" apply false
+    base
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.ksp) apply false
 }
+
+val fieldValidatorVersion = libs.versions.fieldvalidator.get()
 
 allprojects {
     group = "io.github.abdullahkhan118.fieldvalidator"
-    version = "0.1.0"
+    version = fieldValidatorVersion
+}
 
-    repositories {
-        mavenCentral()
-        // See settings.gradle.kts: :compiler-plugin's jar is resolved from here at compile time.
-        mavenLocal()
-    }
+// `./gradlew build` should also build the two included builds.
+tasks.named("build") {
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":build"))
+    dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":build"))
 }

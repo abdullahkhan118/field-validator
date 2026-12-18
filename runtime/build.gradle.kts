@@ -1,6 +1,8 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("org.jetbrains.kotlin.jvm")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 dependencies {
@@ -9,4 +11,7 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

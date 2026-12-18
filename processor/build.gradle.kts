@@ -1,5 +1,7 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("org.jetbrains.kotlin.jvm")
+    alias(libs.plugins.kotlin.jvm)
 }
 
 dependencies {
@@ -12,4 +14,7 @@ dependencies {
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

@@ -38,6 +38,9 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
      */
     override val supportsK2: Boolean = true
 
+    /** Must match the Gradle plugin's `getCompilerPluginId()`. */
+    override val pluginId: String = "io.github.abdullahkhan118.fieldvalidator.compilerplugin"
+
     override fun ExtensionStorage.registerExtensions(configuration: CompilerConfiguration) {
         // `IrGenerationExtension.registerExtension` (a companion-object function, called via
         // the ExtensionStorage receiver) is how any number of IR extensions get registered —

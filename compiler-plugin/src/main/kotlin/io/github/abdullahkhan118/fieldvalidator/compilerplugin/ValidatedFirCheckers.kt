@@ -4,10 +4,10 @@ import org.jetbrains.kotlin.KtSourceElement
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.KtDiagnosticFactoryToRendererMap
+import org.jetbrains.kotlin.diagnostics.KtDiagnosticsContainer
 import org.jetbrains.kotlin.diagnostics.SourceElementPositioningStrategies
 import org.jetbrains.kotlin.diagnostics.error0
 import org.jetbrains.kotlin.diagnostics.rendering.BaseDiagnosticRendererFactory
-import org.jetbrains.kotlin.diagnostics.rendering.RootDiagnosticRendererFactory
 import org.jetbrains.kotlin.diagnostics.reportOn
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
@@ -53,30 +53,20 @@ import org.jetbrains.kotlin.name.StandardClassIds
  * (registration mechanics, diagnostic factories, the renderer-registration step) — it is
  * considerably less documented and more version-fragile than KSP or even IR.
  */
-private object FirValidationErrors {
-    /** The one custom diagnostic this plugin defines — see [FirValidationErrorsRenderer] for its message. */
+private object FirValidationErrors : KtDiagnosticsContainer() {
+    /** The one custom diagnostic this plugin defines, see [Messages] for its text. */
     val MISMATCHED_CONSTRAINT_TYPE by error0<PsiElement>(SourceElementPositioningStrategies.DEFAULT)
-}
 
-/**
- * Supplies the human-readable message for [FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE], and
- * registers itself with the compiler's global renderer registry so that message actually gets
- * used when the diagnostic is printed (without this, the diagnostic would still correctly fail
- * the build, but with a generic fallback message instead of ours).
- */
-private object FirValidationErrorsRenderer : BaseDiagnosticRendererFactory() {
-    override val MAP = KtDiagnosticFactoryToRendererMap("FieldValidator").apply {
-        put(
-            FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE,
-            "This constraint annotation does not apply to this property's type.",
-        )
-    }
+    override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
-    init {
-        // RootDiagnosticRendererFactory is itself a Kotlin `object` — from Kotlin code you
-        // reference it directly (`RootDiagnosticRendererFactory.registerFactory(...)`), not via
-        // `.INSTANCE`; that member only exists for Java-facing callers.
-        RootDiagnosticRendererFactory.registerFactory(this)
+    /** Supplies the human-readable message for each diagnostic above. */
+    object Messages : BaseDiagnosticRendererFactory() {
+        override val MAP by KtDiagnosticFactoryToRendererMap("FieldValidator") { map ->
+            map.put(
+                MISMATCHED_CONSTRAINT_TYPE,
+                "This constraint annotation does not apply to this property's type.",
+            )
+        }
     }
 }
 
@@ -96,19 +86,18 @@ private val EXPECTED_TYPE_BY_ANNOTATION_PACKAGE: Map<String, ClassId> = mapOf(
  * package names a specific expected type (see [EXPECTED_TYPE_BY_ANNOTATION_PACKAGE]) that
  * doesn't match [actualType].
  */
+context(context: CheckerContext, reporter: DiagnosticReporter)
 private fun checkAnnotationsMatchType(
     annotations: List<FirAnnotation>,
     actualType: ClassId?,
     source: KtSourceElement?,
-    context: CheckerContext,
-    reporter: DiagnosticReporter,
 ) {
     if (source == null) return
     annotations.forEach { annotation ->
         val annotationClassId = annotation.annotationTypeRef.coneType.classId ?: return@forEach
         val expectedType = EXPECTED_TYPE_BY_ANNOTATION_PACKAGE[annotationClassId.packageFqName.asString()] ?: return@forEach
         if (actualType != expectedType) {
-            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE, context)
+            reporter.reportOn(source, FirValidationErrors.MISMATCHED_CONSTRAINT_TYPE)
         }
     }
 }
@@ -121,27 +110,25 @@ private fun checkAnnotationsMatchType(
  * sources have to be merged rather than reading `declaration.annotations` alone.
  */
 private object ConstraintAnnotationPropertyChecker : FirDeclarationChecker<FirProperty>(MppCheckerKind.Common) {
-    override fun check(declaration: FirProperty, context: CheckerContext, reporter: DiagnosticReporter) {
+    context(context: CheckerContext, reporter: DiagnosticReporter)
+    override fun check(declaration: FirProperty) {
         val annotations = declaration.annotations + declaration.backingField?.annotations.orEmpty()
         checkAnnotationsMatchType(
             annotations,
             declaration.returnTypeRef.coneType.classId,
             declaration.source,
-            context,
-            reporter,
         )
     }
 }
 
 /** Checks a constraint annotation written with no use-site target (defaults to the param), or `@param:`. */
 private object ConstraintAnnotationValueParameterChecker : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
-    override fun check(declaration: FirValueParameter, context: CheckerContext, reporter: DiagnosticReporter) {
+    context(context: CheckerContext, reporter: DiagnosticReporter)
+    override fun check(declaration: FirValueParameter) {
         checkAnnotationsMatchType(
             declaration.annotations,
             declaration.returnTypeRef.coneType.classId,
             declaration.source,
-            context,
-            reporter,
         )
     }
 }
@@ -164,11 +151,8 @@ private class ValidatedFirCheckersExtension(session: FirSession) : FirAdditional
  */
 class ValidatedFirExtensionRegistrar : FirExtensionRegistrar() {
     override fun ExtensionRegistrarContext.configurePlugin() {
-        // Kotlin `object`s only run their `init` block on first access — force
-        // FirValidationErrorsRenderer to load now (registering our custom message with
-        // RootDiagnosticRendererFactory) rather than leaving it to chance whether anything else
-        // ever touches it before a diagnostic actually needs rendering.
-        FirValidationErrorsRenderer
+        // Registers the diagnostics and their messages with the compiler.
+        registerDiagnosticContainers(FirValidationErrors)
         +::ValidatedFirCheckersExtension
     }
 }

@@ -52,19 +52,16 @@ val user = User(name = "Ada Lovelace", email = "ada@example.com", age = 36, role
 
 ## Build & run
 
-Because `compiler-plugin`/`compiler-plugin-gradle` are consumed as a normal Gradle subplugin (not
-a `project(...)` dependency — see the reference doc above for why), they need to be published to
-your local Maven repository once before anything that applies the plugin (e.g. `:sample`) can
-resolve it:
+No local publishing step is needed. The Gradle plugin (`compiler-plugin-gradle`) is an included
+build resolved through `pluginManagement`, and the compiler plugin (`compiler-plugin`) is an
+included build whose Maven coordinates are substituted with the local source.
 
 ```sh
-./gradlew --configure-on-demand :compiler-plugin:publishToMavenLocal :compiler-plugin-gradle:publishToMavenLocal
 ./gradlew build
 ./gradlew :sample:run
 ```
 
-You only need to repeat the `publishToMavenLocal` step after changing code in `compiler-plugin`
-or `compiler-plugin-gradle` themselves.
+Requires a JDK 21 on the machine (the build uses a Java 21 toolchain and emits Java 17 bytecode).
 
 ## Roadmap
 
