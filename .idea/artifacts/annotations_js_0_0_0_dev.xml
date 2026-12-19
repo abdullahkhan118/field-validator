@@ -1,8 +1,0 @@
-<component name="ArtifactManager">
-  <artifact type="jar" name="annotations-js-0.0.0-dev">
-    <output-path>$PROJECT_DIR$/annotations/build/libs</output-path>
-    <root id="archive" name="annotations-js-0.0.0-dev.jar">
-      <element id="module-output" name="field-validator.annotations.jsMain" />
-    </root>
-  </artifact>
-</component>

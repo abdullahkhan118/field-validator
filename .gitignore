@@ -46,3 +46,7 @@ java_pid*
 
 # IntelliJ Platform Gradle Plugin local cache
 .intellijPlatform/
+# Written by the field-validator Gradle plugin on every IntelliJ sync (required plugins).
+.idea/externalDependencies.xml
+# IntelliJ artifact definitions it generates for the multiplatform jars.
+.idea/artifacts/
