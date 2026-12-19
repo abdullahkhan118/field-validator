@@ -9,6 +9,13 @@ import org.jetbrains.kotlin.diagnostics.KtDiagnosticsContainer
 import org.jetbrains.kotlin.diagnostics.SourceElementPositioningStrategies
 import org.jetbrains.kotlin.diagnostics.error1
 import org.jetbrains.kotlin.diagnostics.error2
+import org.jetbrains.kotlin.diagnostics.warning2
+import org.jetbrains.kotlin.fir.analysis.checkers.expression.ExpressionCheckers
+import org.jetbrains.kotlin.fir.analysis.checkers.expression.FirFunctionCallChecker
+import org.jetbrains.kotlin.fir.expressions.FirFunctionCall
+import org.jetbrains.kotlin.fir.expressions.FirExpression
+import org.jetbrains.kotlin.fir.expressions.resolvedArgumentMapping
+import org.jetbrains.kotlin.fir.expressions.unwrapArgument
 import org.jetbrains.kotlin.diagnostics.reportOn
 import org.jetbrains.kotlin.diagnostics.rendering.BaseDiagnosticRendererFactory
 import org.jetbrains.kotlin.diagnostics.rendering.CommonRenderers
@@ -80,6 +87,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
     val INVALID_RULE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val UNSUPPORTED_ELEMENT_CONSTRAINT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val INVALID_CUSTOM_CONSTRAINT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val CONSTANT_VIOLATES_CONSTRAINT by warning2<PsiElement, String, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
@@ -105,6 +113,12 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
                 CommonRenderers.STRING,
             )
             map.put(INVALID_CUSTOM_CONSTRAINT, "{0}", CommonRenderers.STRING)
+            map.put(
+                CONSTANT_VIOLATES_CONSTRAINT,
+                "This value violates @{0} ({1}): the call always throws ValidationException.",
+                CommonRenderers.STRING,
+                CommonRenderers.STRING,
+            )
             map.put(
                 UNSUPPORTED_ELEMENT_CONSTRAINT,
                 "A constraint on a type argument checks the elements of a Collection, Iterable or Array, or the keys and values of a Map, one level deep: {0}.",
@@ -398,9 +412,50 @@ private class ValidationDeclarationCheckers(requireMessages: Boolean) : Declarat
     override val functionCheckers = setOf(RuleChecker(requireMessages))
 }
 
+/**
+ * Warns about constant arguments that violate a constraint of the called constructor or function (`User(age = 5)` with
+ * `@Range(min = 18)`): the call can only throw. A warning, not an error, because tests pass invalid values on purpose;
+ * suppress it with `@Suppress("CONSTANT_VIOLATES_CONSTRAINT")`.
+ */
+private object ConstantArgumentChecker : FirFunctionCallChecker(MppCheckerKind.Common) {
+    context(context: CheckerContext, reporter: DiagnosticReporter)
+    override fun check(expression: FirFunctionCall) {
+        val mapping = expression.resolvedArgumentMapping ?: return
+        mapping.forEach { (argument, parameter) ->
+            val constant = argument.unwrapArgument().constantOrNull() ?: return@forEach
+            val source = argument.source ?: return@forEach
+            parameter.annotations.forEach { annotation ->
+                val spec = annotation.specOrNull() ?: return@forEach
+                val values = annotation.plainValues(context.session)
+                val reason = ConstantEvaluation.violation(spec, values, constant) ?: return@forEach
+                reporter.reportOn(source, FirValidationErrors.CONSTANT_VIOLATES_CONSTRAINT, spec.label(values), reason)
+            }
+        }
+    }
+}
+
+/** A literal, or a negated numeric literal (`-2.5` is `2.5.unaryMinus()` in FIR). */
+private fun FirExpression.constantOrNull(): Any? {
+    if (this is FirLiteralExpression) return value
+    val call = this as? FirFunctionCall ?: return null
+    if (call.calleeReference.name.asString() != "unaryMinus" || call.argumentList.arguments.isNotEmpty()) return null
+    return when (val value = (call.explicitReceiver as? FirLiteralExpression)?.value) {
+        is Double -> -value
+        is Float -> -value
+        is Long -> -value
+        is Int -> -value
+        else -> null
+    }
+}
+
+private object ValidationExpressionCheckers : ExpressionCheckers() {
+    override val functionCallCheckers = setOf(ConstantArgumentChecker)
+}
+
 /** Wires [ValidationDeclarationCheckers] into the FIR checker pipeline for this compilation. */
 private class ValidatedFirCheckersExtension(session: FirSession, requireMessages: Boolean) : FirAdditionalCheckersExtension(session) {
     override val declarationCheckers: DeclarationCheckers = ValidationDeclarationCheckers(requireMessages)
+    override val expressionCheckers: ExpressionCheckers = ValidationExpressionCheckers
 }
 
 /**

@@ -1,3 +1,6 @@
+// The demo passes invalid values on purpose to show the exceptions.
+@file:Suppress("CONSTANT_VIOLATES_CONSTRAINT")
+
 package io.github.abdullahkhan118.fieldvalidator.sample
 
 import io.github.abdullahkhan118.fieldvalidator.runtime.ValidationException

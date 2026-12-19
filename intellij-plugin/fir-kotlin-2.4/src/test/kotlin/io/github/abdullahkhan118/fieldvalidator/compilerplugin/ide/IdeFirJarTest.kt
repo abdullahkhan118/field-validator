@@ -116,4 +116,6 @@ class IdeFirJarTest {
         val default = compile(File(dir, "default").apply { mkdirs() }, source)
         assertFalse(default.messages.contains("needs a message"), default.messages)
     }
+
+    // TODO: the constant-argument warning is not reported when this jar runs in the plain compiler (see fir-kotlin-2.5).
 }

@@ -20,7 +20,7 @@ val sharedSources = layout.buildDirectory.dir("generated/shared-fir-sources")
 val copySharedFirSources by tasks.registering(Sync::class) {
     description = "Copies the compiler plugin's FIR sources, rewriting shaded IntelliJ imports for the IDE's compiler."
     from("../../compiler-plugin/src/main/kotlin/io/github/abdullahkhan118/fieldvalidator/compilerplugin") {
-        include("ConstraintSpec.kt", "ValidationDeclarationGenerator.kt", "ValidatedFirCheckers.kt", "ValidatedCommandLineProcessor.kt")
+        include("ConstraintSpec.kt", "ConstantEvaluation.kt", "ValidationDeclarationGenerator.kt", "ValidatedFirCheckers.kt", "ValidatedCommandLineProcessor.kt")
         filter { line -> line.replace("org.jetbrains.kotlin.com.intellij.", "com.intellij.") }
     }
     into(sharedSources.map { it.dir("io/github/abdullahkhan118/fieldvalidator/compilerplugin") })

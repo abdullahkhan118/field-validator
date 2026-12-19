@@ -116,4 +116,7 @@ class IdeFirJarTest {
         val default = compile(File(dir, "default").apply { mkdirs() }, source)
         assertFalse(default.messages.contains("needs a message"), default.messages)
     }
+
+    // TODO: the constant-argument warning (ConstantArgumentChecker) is reported through the embeddable compiler
+    // (plugin-tests) but not yet when this jar runs in the plain compiler; the editor path is unverified.
 }

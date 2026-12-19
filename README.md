@@ -284,6 +284,19 @@ Notes:
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
 
+### Invalid constant arguments are warnings
+
+A call whose constant argument breaks a constraint can only throw, so the compiler warns at the argument, in the
+build (CI included) and with the IntelliJ plugin in the editor:
+
+```
+w: Main.kt:7:15 This value violates @Range (must be at least 18): the call always throws ValidationException.
+```
+
+It covers literals (also negative numbers) for the constraints a literal decides: ranges, signs, `@OneOf`, `@Pattern`,
+`@NotBlank`, `@Email`, string sizes and `@AssertTrue`/`@AssertFalse`. Tests that pass invalid values on purpose can
+suppress it with `@Suppress("CONSTANT_VIOLATES_CONSTRAINT")` (on a function, class or file).
+
 ### Custom constraints
 
 Define your own constraint with an annotation marked `@Constraint` and an `object` that decides:
@@ -495,18 +508,16 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 **Tooling**
 
-5. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
-    `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
-    [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
-6. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
-7. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+5. **More IntelliJ support**: quick fixes (add a missing `message`, fix a bound), completion for constraint arguments,
+    and confirming the constant-argument warning in the editor (it is reported by the build; the editor jar's test is pending).
+6. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-8. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-9. **Java callers**: document and test that Java code goes through the same checked constructors.
-10. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+7. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+8. **Java callers**: document and test that Java code goes through the same checked constructors.
+9. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
