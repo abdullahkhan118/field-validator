@@ -519,7 +519,6 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 **Reach**
 
 6. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-7. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
@@ -535,7 +534,9 @@ existing GitHub Releases to pick the next micro number for the current month, th
 publishes all four modules to GitHub Packages, and creates the tag and a GitHub Release (with generated
 notes, the Kotlin version it was built for, and the jars). The version is injected on the runner only;
 `fieldvalidator` in `gradle/libs.versions.toml` stays a development placeholder and nothing is committed back.
-Docs-only pushes (`*.md`, `docs/`, `LICENSE`) do not release. You can also run the workflow by hand from the Actions tab.
+Docs-only pushes (`*.md`, `docs/`, `LICENSE`) do not release; a README change instead rebuilds the documentation
+site (`.github/workflows/docs.yml`: one page per README section, MkDocs Material, GitHub Pages; enable it once under
+Settings > Pages > Source: GitHub Actions). You can also run the workflow by hand from the Actions tab.
 
 It needs **no secrets** for that (built-in `GITHUB_TOKEN`) and is free on a public repository with GitHub-hosted
 runners. The IntelliJ plugin zip is attached to every GitHub Release too. `./gradlew publishToMavenLocal` checks the

@@ -1,0 +1,18 @@
+# Documentation site, built from README.md by build_pages.py (see .github/workflows/docs.yml).
+site_name: field-validator
+site_description: Kotlin compiler plugin that makes invalid objects impossible
+repo_url: https://github.com/abdullahkhan118/field-validator
+docs_dir: ../../build/site-src
+site_dir: ../../build/site
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy, search.highlight]
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: { icon: material/brightness-7, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: { icon: material/brightness-4, name: Light mode }
+markdown_extensions: [tables, admonition, pymdownx.superfences, pymdownx.highlight, toc]
+INHERIT: ../../build/site-src/mkdocs.nav.yml
