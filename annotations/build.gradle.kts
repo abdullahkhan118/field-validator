@@ -5,11 +5,21 @@ plugins {
     alias(libs.plugins.maven.publish)
 }
 
-// Multiplatform: the annotations are plain Kotlin. JVM and JS so far (see the README's Kotlin Multiplatform notes).
+// Multiplatform: the annotations are plain Kotlin. JVM, JS, Wasm and Native.
 kotlin {
     jvmToolchain(21)
     jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     js { nodejs() }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { nodejs() }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmWasi()
+    macosArm64()
+    iosArm64()
+    iosSimulatorArm64()
+    linuxX64()
+    linuxArm64()
+    mingwX64()
 }
 
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

@@ -11,6 +11,16 @@ kotlin {
     jvmToolchain(21)
     jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     js { nodejs() }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { nodejs() }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmWasi()
+    macosArm64()
+    iosArm64()
+    iosSimulatorArm64()
+    linuxX64()
+    linuxArm64()
+    mingwX64()
     sourceSets {
         commonMain.dependencies {
             // checkCustom takes the annotations module's ConstraintValidator.

@@ -25,10 +25,10 @@ Requires JDK 21 (toolchain) and emits Java 17 bytecode. A fresh clone builds wit
 
 ```
 settings.gradle.kts     pluginManagement { includeBuild("compiler-plugin-gradle") }  + includeBuild("compiler-plugin")
-annotations/            the constraint annotations (SOURCE retention). Multiplatform (JVM, JS): src/commonMain
+annotations/            the constraint annotations (SOURCE retention). Multiplatform (JVM, JS, Wasm, Native): src/commonMain
 runtime/                ValidationError/Result/Exception + the check functions the generated code calls. Multiplatform:
                         commonMain (Checks.kt) + jvmMain (ChecksJvm.kt: BigInteger/BigDecimal, java.time), both generated
-sample-multiplatform/   KMP consumer (JVM + JS/Node); `:sample-multiplatform:allTests`
+sample-multiplatform/   KMP consumer (JVM, JS, Wasm, Native); `:sample-multiplatform:allTests` runs the host's targets
 compiler-plugin/        INCLUDED BUILD. FIR checker + IR extension (Kotlin compiler APIs, compileOnly)
   kotlin-2.4/           the same sources built against Kotlin 2.4 -> artifact compiler-plugin-kotlin-2.4
 kotlin-2.4-tests/       runs the real Kotlin 2.4 compiler with that jar (kctfork is tied to one Kotlin version)

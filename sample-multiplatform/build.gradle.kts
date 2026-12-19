@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /*
- * Kotlin Multiplatform consumer of field-validator (JVM and JS on Node). The common tests run on both targets:
+ * Kotlin Multiplatform consumer of field-validator (JVM, JS, Wasm, Native). The common tests run on every target the
+ * host can execute (on a Mac: JVM, JS, Wasm on Node, macOS and the iOS simulator):
  * ./gradlew :sample-multiplatform:allTests
  */
 plugins {
@@ -21,6 +22,15 @@ kotlin {
     jvmToolchain(21)
     jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     js { nodejs() }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs { nodejs() }
+    // wasmWasi is published by the libraries; testing it needs wasmtime, which this sample does not set up.
+    macosArm64()
+    iosArm64()
+    iosSimulatorArm64()
+    linuxX64()
+    linuxArm64()
+    mingwX64()
     sourceSets {
         commonTest.dependencies { implementation(kotlin("test")) }
     }

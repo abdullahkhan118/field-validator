@@ -169,9 +169,9 @@ the violated `@Range` line. This needs no plugin or setting. The same line shows
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
 - **Built for Kotlin 2.5.x and 2.4.x** (the Gradle plugin picks the matching compiler plugin); other Kotlin versions
   are refused with a clear error.
-- **Kotlin/JVM and Kotlin Multiplatform (JVM and JS)**. In common code every constraint works except those on
-  JVM-only types (`BigInteger`, `BigDecimal`, `java.time`, `java.util.Date`); generated tests are JVM projects only.
-  Native and Wasm targets are not supported yet.
+- **Kotlin/JVM and Kotlin Multiplatform**: JVM, JS, Wasm (`wasmJs`, `wasmWasi`) and Native (macOS, iOS, Linux,
+  Windows). In common code every constraint works except those on JVM-only types (`BigInteger`, `BigDecimal`,
+  `java.time`, `java.util.Date`); generated tests are JVM projects only.
 - The IR/FIR compiler APIs are not stable; each new Kotlin release needs a plugin release.
 
 ## Compatibility
@@ -256,12 +256,18 @@ plugins {
 kotlin {
     jvm()
     js { nodejs() }   // or browser()
+    wasmJs { nodejs() }
+    iosArm64(); iosSimulatorArm64(); macosArm64(); linuxX64(); mingwX64()   // any Native targets
 }
 ```
 
+The libraries are published for `jvm`, `js`, `wasmJs`, `wasmWasi`, `macosArm64`, `iosArm64`, `iosSimulatorArm64`,
+`linuxX64`, `linuxArm64` and `mingwX64`.
+
 Constraints in common code are checked on every target, with the same messages. The generated code views are written
 per target (`build/generated/field-validator/jvmMain`, `jsMain`, ...). See [`sample-multiplatform`](sample-multiplatform),
-whose common tests run on the JVM and on Node (`./gradlew :sample-multiplatform:allTests`).
+whose common tests run on every target the host can execute (`./gradlew :sample-multiplatform:allTests`: on a Mac the
+JVM, JS and Wasm on Node, macOS and the iOS simulator; CI also runs Linux).
 
 ## Constraint reference
 
@@ -563,11 +569,6 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 3. **Constant-argument warning in the editor**: the build reports it; confirm the editor jar does too (its test is
    pending, see `IdeFirJarTest`).
-
-**Reach**
-
-4. **Native and Wasm targets**: Kotlin Multiplatform works for JVM and JS; add the other targets to the annotations,
-   runtime and multiplatform sample (the runtime's common code already has no JVM dependency).
 
 **Decided against: validation groups** (different rule sets per context, as in Jakarta). Groups mean some rules are
 skipped when an object is built, which breaks the guarantee that an instance is always valid. Use a separate type per
