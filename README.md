@@ -156,11 +156,15 @@ the violated `@Range` line. This needs no plugin or setting. The same line shows
 - Checked on every normal construction path: primary and secondary constructors, `copy()`,
   nested/inner/generic/local classes, `@JvmInline value class`, and kotlinx.serialization
   decoding, whichever order the two compiler plugins run in.
+- **Java callers** get the same checks: they are in the Kotlin class's own bytecode (constructors, setters,
+  functions), not in the Kotlin caller. `ValidationException` is an `IllegalArgumentException`.
 - **Not** checked: instances created by Java reflection that bypasses constructors, `Unsafe`,
   Gson and other deserializers that skip constructors.
 - `null` passes every constraint (constraints describe the value when there is one).
-- Fail-fast: the first violated constraint throws, in parameter then annotation order.
-- Constraints go on constructor parameters, class properties that have a backing field (not computed, delegated, extension or top-level ones), and function parameters.
+- Fail-fast by default: the first violated constraint throws, in parameter then annotation order
+  (`collectAllViolations` reports them all).
+- Constraints go on constructor parameters, class properties that have a backing field (not computed, delegated,
+  extension or top-level ones), function parameters, and the type arguments of collections, arrays and maps.
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
 - **Version-locked to Kotlin 2.5.x**, and JVM-only (the Gradle plugin refuses to apply otherwise).
@@ -516,8 +520,7 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 **Reach**
 
 7. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-8. **Java callers**: document and test that Java code goes through the same checked constructors.
-9. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+8. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
