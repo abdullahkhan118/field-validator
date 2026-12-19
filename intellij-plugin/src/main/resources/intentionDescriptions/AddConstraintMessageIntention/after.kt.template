@@ -1,0 +1,1 @@
+class User(@Range(min = 18, <spot>message = ""</spot>) val age: Int)

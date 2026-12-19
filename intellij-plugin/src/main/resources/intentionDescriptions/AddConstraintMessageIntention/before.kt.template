@@ -1,0 +1,1 @@
+class User(<spot>@Range(min = 18)</spot> val age: Int)

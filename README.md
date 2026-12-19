@@ -222,6 +222,8 @@ the Kotlin plugin's grey "generated declarations" block shows `private fun valid
 mistakes (bad regex, wrong type, `min > max`) are underlined while you type. What the backend (IR) adds is drawn by the
 field-validator plugin as grey blocks of its own: `init { validate() }` right after the constructor properties,
 `init { validateBody() }` at the end of the class, the checks in constrained `var` setters and at function entry.
+Alt+Enter on a constraint offers **Add a message to the constraint** (inserts `message = ""`), handy with
+`requireMessages`.
 
 You do not have to look for it: when IntelliJ syncs a project that applies the field-validator Gradle plugin, the Gradle
 plugin lists the IntelliJ plugin under the project's **Required Plugins** (`.idea/externalDependencies.xml`). IntelliJ then
@@ -235,7 +237,8 @@ fieldvalidator.intellijRequiredPlugin=false
 
 Until the plugin is on JetBrains Marketplace, install it from disk: build it with
 `./gradlew -p intellij-plugin buildPlugin`, then use Settings | Plugins | gear icon | Install Plugin from Disk with
-`intellij-plugin/build/distributions/intellij-plugin-<version>.zip` (IntelliJ IDEA 2025.3 or newer).
+`intellij-plugin/build/distributions/field-validator-intellij-plugin.zip` (IntelliJ IDEA 2025.3 or newer). Every
+GitHub Release also has the zip attached.
 
 ## Constraint reference
 
@@ -533,19 +536,18 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 2. **More Kotlin lines**: 2.5 and 2.4 are built and tested; add the next line (2.6) when it ships, as
    `compiler-plugin/kotlin-<version>` plus its tests.
 
-**Validation**
-
-3. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
-   guarantee.
-
 **Tooling**
 
-4. **More IntelliJ support**: quick fixes (add a missing `message`, fix a bound), completion for constraint arguments,
-    and confirming the constant-argument warning in the editor (it is reported by the build; the editor jar's test is pending).
+3. **Constant-argument warning in the editor**: the build reports it; confirm the editor jar does too (its test is
+   pending, see `IdeFirJarTest`).
 
 **Reach**
 
-5. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+4. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+
+**Decided against: validation groups** (different rule sets per context, as in Jakarta). Groups mean some rules are
+skipped when an object is built, which breaks the guarantee that an instance is always valid. Use a separate type per
+context instead, for example a value class with that context's rules (see [Reusable rules with value classes](#reusable-rules-with-value-classes)).
 
 ## Contributing
 

@@ -27,6 +27,11 @@
         <codeInsight.lineMarkerProvider
             language="kotlin"
             implementationClass="io.github.abdullahkhan118.fieldvalidator.intellij.GeneratedCodeLineMarkerProvider"/>
+        <intentionAction>
+            <language>kotlin</language>
+            <className>io.github.abdullahkhan118.fieldvalidator.intellij.AddConstraintMessageIntention</className>
+            <category>field-validator</category>
+        </intentionAction>
         <codeInsight.inlayProvider
             language="kotlin"
             implementationClass="io.github.abdullahkhan118.fieldvalidator.intellij.GeneratedIrInlayProvider"/>
