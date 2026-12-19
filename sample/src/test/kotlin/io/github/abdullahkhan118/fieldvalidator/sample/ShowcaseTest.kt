@@ -91,4 +91,11 @@ class ShowcaseTest {
         val badValue = assertThrows(ValidationException::class.java) { Mailing(listOf("a@b.co"), mapOf("urgent" to 9)) }
         assertEquals("Mailing.priorities.values[0]: must be in 1..5", badValue.message)
     }
+
+    @Test
+    fun `custom constraints work like built-in ones`() {
+        assertEquals("GB82 WEST 1234 5698 7654 32", Payee("Ada", "GB82 WEST 1234 5698 7654 32").account)
+        val bad = assertThrows(ValidationException::class.java) { Payee("Ada", "GB00 WEST 1234 5698 7654 32") }
+        assertEquals("Payee.account: must be a valid IBAN", bad.message)
+    }
 }

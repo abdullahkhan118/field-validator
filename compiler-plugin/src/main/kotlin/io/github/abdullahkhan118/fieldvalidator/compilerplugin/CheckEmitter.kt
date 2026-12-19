@@ -14,6 +14,9 @@ import org.jetbrains.kotlin.ir.builders.irTry
 import org.jetbrains.kotlin.ir.builders.irAs
 import org.jetbrains.kotlin.ir.builders.irBlock
 import org.jetbrains.kotlin.ir.builders.irWhile
+import org.jetbrains.kotlin.ir.builders.irGetObject
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
+import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.declarations.IrConstructor
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
@@ -103,6 +106,7 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, 
         /** Overrides [property] with a name computed at run time (per-element checks). */
         propertyExpression: IrExpression? = null,
     ): IrExpression? {
+        constraint.validator?.let { return customCall(builder, className, property, value, valueType, constraint, it, propertyExpression) }
         val function = runtimeFunction(constraint.spec.runtimeFunction(constraint.values), valueType) ?: return null
         val extras = constraint.spec.extras(constraint.values)
         val lastParameter = function.owner.parameters.last()
@@ -114,6 +118,29 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, 
             arguments[2] = at.irString(constraint.values.message)
             arguments[3] = value
             extras.forEachIndexed { index, extra -> arguments[4 + index] = at.argument(extra, lastParameter) }
+        }
+    }
+
+    /** `checkCustom<T>(className, property, message, value, Validator)` for a custom `@Constraint`. */
+    private fun customCall(
+        builder: IrBuilderWithScope,
+        className: String,
+        property: String,
+        value: IrExpression,
+        valueType: IrType,
+        constraint: DecodedConstraint,
+        validator: IrClassSymbol,
+        propertyExpression: IrExpression?,
+    ): IrExpression? {
+        val function = finder.findFunctions(CallableId(FqName(RUNTIME_PACKAGE), Name.identifier("checkCustom"))).singleOrNull() ?: return null
+        val at = DeclarationIrBuilder(context, builder.scope.scopeOwnerSymbol, constraint.startOffset, constraint.endOffset)
+        return at.irCall(function).apply {
+            typeArguments[0] = valueType.makeNotNull()
+            arguments[0] = at.irString(className)
+            arguments[1] = propertyExpression ?: at.irString(property)
+            arguments[2] = at.irString(constraint.values.message)
+            arguments[3] = value
+            arguments[4] = at.irGetObject(validator)
         }
     }
 
@@ -200,6 +227,10 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, 
      * the generated-code view. [valueText] is how the checked value reads in source (`this.age`, `value`, `age`).
      */
     fun render(className: String, property: String, valueText: String, valueType: IrType, constraint: DecodedConstraint): String? {
+        constraint.validator?.let { validator ->
+            return "checkCustom(className = ${GeneratedSourceRenderer.string(className)}, property = ${GeneratedSourceRenderer.string(property)}, " +
+                "message = ${GeneratedSourceRenderer.string(constraint.values.message)}, value = $valueText, validator = ${validator.owner.name.asString()})"
+        }
         val function = runtimeFunction(constraint.spec.runtimeFunction(constraint.values), valueType) ?: return null
         val names = function.owner.parameters.map { it.name.asString() }
         val fixed = listOf(

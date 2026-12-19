@@ -3,6 +3,9 @@ package io.github.abdullahkhan118.fieldvalidator.compilerplugin
 internal const val ANNOTATIONS_PACKAGE = "io.github.abdullahkhan118.fieldvalidator.annotations"
 internal const val RUNTIME_PACKAGE = "io.github.abdullahkhan118.fieldvalidator.runtime"
 
+/** Meta-annotation that turns a user annotation into a constraint. */
+internal const val CONSTRAINT_META_ANNOTATION = "$ANNOTATIONS_PACKAGE.Constraint"
+
 /** `@Check`: marks a member function returning `Boolean` as a rule across properties. */
 internal const val RULE_ANNOTATION = "Check"
 
@@ -54,6 +57,9 @@ internal enum class TypeCategory(val description: String) {
     },
     BOOLEAN("Boolean") {
         override fun accepts(t: TypeFacts) = t.fqName == "kotlin.Boolean"
+    },
+    ANY("any type") {
+        override fun accepts(t: TypeFacts) = true
     },
     TEMPORAL("LocalDate, LocalDateTime, Instant, ZonedDateTime, OffsetDateTime or java.util.Date") {
         override fun accepts(t: TypeFacts) = t.fqName isIn TEMPORAL_TYPES
@@ -245,4 +251,7 @@ internal object ConstraintSpecs {
     )
 
     val byName: Map<String, ConstraintSpec> = all.associateBy { it.annotation }
+
+    /** A user annotation meta-annotated with `@Constraint`: any type (FIR checks it against the validator). */
+    fun custom(name: String): ConstraintSpec = ConstraintSpec(name, TypeCategory.ANY, "checkCustom")
 }

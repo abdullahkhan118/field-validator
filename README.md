@@ -284,6 +284,27 @@ Notes:
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
 
+### Custom constraints
+
+Define your own constraint with an annotation marked `@Constraint` and an `object` that decides:
+
+```kotlin
+@Constraint(validatedBy = IbanValidator::class)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
+annotation class Iban(val message: String = "")
+
+object IbanValidator : ConstraintValidator<CharSequence> {
+    override val defaultMessage = "must be a valid IBAN"
+    override fun isValid(value: CharSequence): Boolean = /* ISO 13616 mod-97 check */
+}
+
+data class Payee(val name: String, @Iban val account: String)   // Payee.account: must be a valid IBAN
+```
+
+It works everywhere a built-in constraint does (constructors, `copy()`, setters, function parameters, elements). The
+validator must be an `object` and its type argument must accept the annotated type, otherwise it is a compile error.
+A `message` parameter on the annotation, if present, replaces `defaultMessage`; `null` passes.
+
 ### Rules across properties: `@Check`
 
 A rule that involves several properties is a member function returning `true` when the object is valid:
@@ -469,24 +490,23 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 **Validation**
 
-4. **Custom constraints** defined by users (an annotation plus a check function) without changing the library.
-5. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
+4. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
    guarantee.
 
 **Tooling**
 
-6. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
+5. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
     `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
     [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
-7. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
-8. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+6. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
+7. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-9. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-10. **Java callers**: document and test that Java code goes through the same checked constructors.
-11. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+8. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+9. **Java callers**: document and test that Java code goes through the same checked constructors.
+10. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 

@@ -8,6 +8,9 @@ import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.IrVararg
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.IrBuiltIns
+import org.jetbrains.kotlin.ir.declarations.IrClass
+import org.jetbrains.kotlin.ir.expressions.IrClassReference
+import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.IrTypeProjection
@@ -24,6 +27,8 @@ internal class DecodedConstraint(
     val values: AnnotationValues,
     val startOffset: Int,
     val endOffset: Int,
+    /** For a custom `@Constraint`: the validator object. */
+    val validator: IrClassSymbol? = null,
 )
 
 /** Decodes a constant annotation argument (a literal, or an array literal of literals). */
@@ -40,16 +45,29 @@ internal fun IrExpression?.constantValue(): Any? = when (this) {
 internal fun IrConstructorCall.dedupeKey(): Pair<String?, List<Any?>> =
     type.classFqName?.asString() to arguments.map { it.constantValue() }
 
-/** Decodes a field-validator annotation, or returns `null` if this call is some other annotation. */
+/** Decodes a field-validator annotation (built-in or custom), or returns `null` if this call is some other annotation. */
 @OptIn(UnsafeDuringIrConstructionAPI::class)
 internal fun IrConstructorCall.toConstraint(): DecodedConstraint? {
     val fqName = type.classFqName ?: return null
-    if (fqName.parent().asString() != ANNOTATIONS_PACKAGE) return null
-    val spec = ConstraintSpecs.byName[fqName.shortName().asString()] ?: return null
-    val values = symbol.owner.parameters.mapIndexed { index, parameter ->
-        parameter.name.asString() to arguments.getOrNull(index).constantValue()
-    }.toMap()
-    return DecodedConstraint(spec, AnnotationValues(values), startOffset, endOffset)
+    val values = AnnotationValues(
+        symbol.owner.parameters.mapIndexed { index, parameter ->
+            parameter.name.asString() to arguments.getOrNull(index).constantValue()
+        }.toMap(),
+    )
+    if (fqName.parent().asString() == ANNOTATIONS_PACKAGE) {
+        val spec = ConstraintSpecs.byName[fqName.shortName().asString()] ?: return null
+        return DecodedConstraint(spec, values, startOffset, endOffset)
+    }
+    val validator = customValidator() ?: return null
+    return DecodedConstraint(ConstraintSpecs.custom(fqName.shortName().asString()), values, startOffset, endOffset, validator)
+}
+
+/** The `validatedBy` object of the `@Constraint` meta-annotation on this annotation's class, if any. */
+@OptIn(UnsafeDuringIrConstructionAPI::class)
+private fun IrConstructorCall.customValidator(): IrClassSymbol? {
+    val annotationClass = symbol.owner.parent as? IrClass ?: return null
+    val meta = annotationClass.annotations.firstOrNull { it.type.classFqName?.asString() == CONSTRAINT_META_ANNOTATION } ?: return null
+    return (meta.arguments.getOrNull(0) as? IrClassReference)?.classType?.classOrNull
 }
 
 /** Per-element constraints of a container (`List<@Email String>`): [kind] as in the runtime's `ConstraintElements`. */

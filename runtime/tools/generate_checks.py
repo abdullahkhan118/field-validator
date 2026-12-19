@@ -162,6 +162,12 @@ fun checkEmail(className: String, property: String, message: String, value: Char
 // ---------------------------------------------------------------- boolean
 ''')
 w('''
+/** Checks a custom `@Constraint`: [validator] decides; `null` passes. */
+fun <T : Any> checkCustom(className: String, property: String, message: String, value: T?, validator: io.github.abdullahkhan118.fieldvalidator.annotations.ConstraintValidator<T>) {
+    if (value != null && !validator.isValid(value)) fail(className, property, message.ifEmpty { validator.defaultMessage })
+}
+''')
+w('''
 /** Checks a `@Check` rule: [value] is what the rule function returned. */
 fun checkRule(className: String, property: String, message: String, value: Boolean) {
     if (!value) fail(className, property, message.ifEmpty { "is not satisfied" })

@@ -26,7 +26,7 @@ object GeneratedCode {
 
     /** Simple names of the library's constraint annotations (package `io.github.abdullahkhan118.fieldvalidator.annotations`). */
     /** Annotations that are not constraints on a value (rules). */
-    val OTHER_ANNOTATIONS = setOf("Check")
+    val OTHER_ANNOTATIONS = setOf("Check", "Constraint")
 
     val CONSTRAINT_ANNOTATIONS = setOf(
         "Range", "DecimalRange", "Positive", "PositiveOrZero", "Negative", "NegativeOrZero", "NonZero", "OneOf",

@@ -7,6 +7,8 @@ plugins {
 }
 
 dependencies {
+    // checkCustom takes the annotations module's ConstraintValidator.
+    api(project(":annotations"))
     implementation(libs.kotlinx.serialization.json)
 }
 

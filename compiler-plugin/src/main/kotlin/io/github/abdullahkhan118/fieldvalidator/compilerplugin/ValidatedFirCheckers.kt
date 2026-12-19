@@ -23,6 +23,13 @@ import org.jetbrains.kotlin.fir.analysis.checkers.declaration.FirFunctionChecker
 import org.jetbrains.kotlin.fir.declarations.FirFunction
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.types.isBoolean
+import org.jetbrains.kotlin.fir.expressions.FirGetClassCall
+import org.jetbrains.kotlin.fir.resolve.lookupSuperTypes
+import org.jetbrains.kotlin.fir.resolve.toRegularClassSymbol
+import org.jetbrains.kotlin.fir.symbols.impl.FirRegularClassSymbol
+import org.jetbrains.kotlin.fir.types.makeConeTypeDefinitelyNotNullOrNotNull
+import org.jetbrains.kotlin.fir.types.resolvedType
+import org.jetbrains.kotlin.fir.types.typeContext
 import org.jetbrains.kotlin.fir.types.customAnnotations
 import org.jetbrains.kotlin.fir.types.type
 import org.jetbrains.kotlin.fir.declarations.FirValueParameter
@@ -72,6 +79,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
     val MISSING_CONSTRAINT_MESSAGE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val INVALID_RULE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val UNSUPPORTED_ELEMENT_CONSTRAINT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val INVALID_CUSTOM_CONSTRAINT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
@@ -96,6 +104,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
                     "For example `class A(@Range(min = 1) val x: Int)`.",
                 CommonRenderers.STRING,
             )
+            map.put(INVALID_CUSTOM_CONSTRAINT, "{0}", CommonRenderers.STRING)
             map.put(
                 UNSUPPORTED_ELEMENT_CONSTRAINT,
                 "A constraint on a type argument checks the elements of a Collection, Iterable or Array, or the keys and values of a Map, one level deep: {0}.",
@@ -163,7 +172,11 @@ private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinT
     val session = context.session
     val facts = type.facts(session)
     annotations.forEach { annotation ->
-        val spec = annotation.specOrNull() ?: return@forEach
+        val spec = annotation.specOrNull()
+        if (spec == null) {
+            checkCustomConstraint(annotation, type, requireMessages)
+            return@forEach
+        }
         val source = annotation.source ?: return@forEach
 
         val values = annotation.plainValues(session)
@@ -221,6 +234,50 @@ private fun hasElementAnnotations(type: ConeKotlinType): Boolean =
     type.customAnnotations.any { it.specOrNull() != null } ||
         type.typeArguments.any { argument -> argument.type?.let { hasElementAnnotations(it) } == true }
 
+private val CONSTRAINT_META = ClassId.topLevel(FqName(CONSTRAINT_META_ANNOTATION))
+private val CONSTRAINT_VALIDATOR = ClassId.topLevel(FqName("$ANNOTATIONS_PACKAGE.ConstraintValidator"))
+
+/** The `@Constraint(validatedBy = ...)` validator class of a custom constraint annotation, or `null`. */
+context(context: CheckerContext)
+private fun FirAnnotation.customValidator(): FirRegularClassSymbol? {
+    val annotationClass = annotationTypeRef.coneType.toRegularClassSymbol(context.session) ?: return null
+    val meta = annotationClass.resolvedAnnotationsWithArguments.firstOrNull { it.annotationTypeRef.coneType.classId == CONSTRAINT_META } ?: return null
+    val getClass = meta.argumentMapping.mapping.values.firstOrNull() as? FirGetClassCall ?: return null
+    return getClass.argument.resolvedType.toRegularClassSymbol(context.session)
+}
+
+/** `true` if this is a custom constraint annotation (meta-annotated with `@Constraint`). */
+context(context: CheckerContext)
+private fun FirAnnotation.isCustomConstraint(): Boolean = customValidator() != null
+
+/** A custom `@Constraint`: the validator is an object whose type argument accepts the annotated type. */
+context(context: CheckerContext, reporter: DiagnosticReporter)
+private fun checkCustomConstraint(annotation: FirAnnotation, type: ConeKotlinType, requireMessages: Boolean) {
+    val validator = annotation.customValidator() ?: return
+    val source = annotation.source ?: return
+    val session = context.session
+    val name = annotation.annotationTypeRef.coneType.classId?.shortClassName?.asString() ?: "constraint"
+    if (validator.classKind != ClassKind.OBJECT) {
+        reporter.reportOn(source, FirValidationErrors.INVALID_CUSTOM_CONSTRAINT, "The validator of @$name, ${validator.name.asString()}, must be an object.")
+        return
+    }
+    val accepted = lookupSuperTypes(listOf(validator), lookupInterfaces = true, deep = true, useSiteSession = session, substituteTypes = true)
+        .firstOrNull { it.classId == CONSTRAINT_VALIDATOR }?.typeArguments?.firstOrNull()?.type ?: return
+    val valueType = type.makeConeTypeDefinitelyNotNullOrNotNull(session.typeContext)
+    if (!valueType.isSubtypeOf(accepted, session)) {
+        reporter.reportOn(
+            source, FirValidationErrors.INVALID_CUSTOM_CONSTRAINT,
+            "@$name is validated by ${validator.name.asString()}, which accepts ${accepted.renderForMessage()}, but the annotated type is different.",
+        )
+        return
+    }
+    if (requireMessages && annotation.plainValues(session).message.isBlank()) {
+        reporter.reportOn(source, FirValidationErrors.MISSING_CONSTRAINT_MESSAGE, name)
+    }
+}
+
+private fun ConeKotlinType.renderForMessage(): String = classId?.shortClassName?.asString() ?: toString()
+
 /** Reports a constraint annotation on something that is not a primary-constructor parameter. */
 context(context: CheckerContext, reporter: DiagnosticReporter)
 private fun reportUnsupportedTarget(annotations: List<FirAnnotation>, reason: String) {
@@ -245,7 +302,7 @@ private class ConstraintAnnotationPropertyChecker(private val requireMessages: B
         if (kind == KtRealSourceElementKind && hasElementAnnotations(declaration.returnTypeRef.coneType)) {
             checkElementAnnotations(declaration.returnTypeRef.coneType, requireMessages)
         }
-        if (annotations.none { it.specOrNull() != null }) return
+        if (annotations.none { it.specOrNull() != null || it.isCustomConstraint() }) return
         // Generated declarations (copy(), serializers, ...) copy annotations but are not user code.
         if (kind != KtRealSourceElementKind && kind !is KtFakeSourceElementKind.PropertyFromParameter) return
         if (kind is KtFakeSourceElementKind.PropertyFromParameter) {
@@ -279,7 +336,7 @@ private class ConstraintAnnotationValueParameterChecker(private val requireMessa
         // Parameters of generated functions (data class copy(), serialization constructors) copy annotations.
         if (declaration.source?.kind != KtRealSourceElementKind) return
         if (hasElementAnnotations(declaration.returnTypeRef.coneType)) checkElementAnnotations(declaration.returnTypeRef.coneType, requireMessages)
-        if (declaration.annotations.none { it.specOrNull() != null }) return
+        if (declaration.annotations.none { it.specOrNull() != null || it.isCustomConstraint() }) return
         val reason = unsupportedOwnerReason(context.containingDeclarations.lastOrNull())
         if (reason == null) {
             checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType, requireMessages)
