@@ -23,7 +23,13 @@ class IdeFirJarTest {
 
     private class Result(val exitCode: ExitCode, val messages: String)
 
-    private fun compile(dir: File, source: String, withPlugin: Boolean = true, options: List<String> = emptyList()): Result {
+    private fun compile(
+        dir: File,
+        source: String,
+        withPlugin: Boolean = true,
+        options: List<String> = emptyList(),
+        extraArgs: List<String> = emptyList(),
+    ): Result {
         val file = File(dir, "T.kt").apply { writeText(source) }
         val out = ByteArrayOutputStream()
         val args = buildList {
@@ -32,6 +38,7 @@ class IdeFirJarTest {
             add("-d"); add(File(dir, "out").absolutePath)
             if (withPlugin) add("-Xplugin=${firJar.absolutePath}")
             options.forEach { add("-P"); add("plugin:io.github.abdullahkhan118.fieldvalidator.compilerplugin:$it") }
+            addAll(extraArgs)
             add(file.absolutePath)
             add(annotationSources.absolutePath)
         }
@@ -117,6 +124,12 @@ class IdeFirJarTest {
         assertFalse(default.messages.contains("needs a message"), default.messages)
     }
 
-    // TODO: the constant-argument warning (ConstantArgumentChecker) is reported through the embeddable compiler
-    // (plugin-tests) but not yet when this jar runs in the plain compiler; the editor path is unverified.
+    @Test
+    fun `constant arguments that violate a constraint are reported`(@TempDir dir: File) {
+        // The command-line compiler prints no warnings once there is an error, and this FIR-only jar cannot run the
+        // backend: -Werror turns the warning into an error, which stops before the backend and is printed. The editor
+        // shows the warning as is.
+        val result = compile(dir, imports + "class A(@Range(min = 18) val age: Int)\nfun f() = A(5)\n", options = emptyList(), extraArgs = listOf("-Werror"))
+        assertTrue(result.messages.contains("this value violates @Range (must be at least 18)", ignoreCase = true), result.messages)
+    }
 }

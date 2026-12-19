@@ -352,7 +352,7 @@ Tests of deleted classes stay until `./gradlew clean`.
 ### Invalid constant arguments are warnings
 
 A call whose constant argument breaks a constraint can only throw, so the compiler warns at the argument, in the
-build (CI included) and with the IntelliJ plugin in the editor:
+build (CI included) and, with the IntelliJ plugin, in the editor while you type:
 
 ```
 w: Main.kt:7:15 This value violates @Range (must be at least 18): the call always throws ValidationException.
@@ -564,11 +564,6 @@ Planned, roughly in priority order. Each item lands on its own small branch.
    (see Releasing); it needs the accounts and their secrets.
 2. **More Kotlin lines**: 2.5 and 2.4 are built and tested; add the next line (2.6) when it ships, as
    `compiler-plugin/kotlin-<version>` plus its tests.
-
-**Tooling**
-
-3. **Constant-argument warning in the editor**: the build reports it; confirm the editor jar does too (its test is
-   pending, see `IdeFirJarTest`).
 
 **Decided against: validation groups** (different rule sets per context, as in Jakarta). Groups mean some rules are
 skipped when an object is built, which breaks the guarantee that an instance is always valid. Use a separate type per
