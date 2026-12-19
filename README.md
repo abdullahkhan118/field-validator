@@ -167,8 +167,11 @@ the violated `@Range` line. This needs no plugin or setting. The same line shows
   extension or top-level ones), function parameters, and the type arguments of collections, arrays and maps.
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
-- **Built for Kotlin 2.5.x and 2.4.x** (the Gradle plugin picks the matching compiler plugin), and JVM-only; other
-  Kotlin versions are refused with a clear error.
+- **Built for Kotlin 2.5.x and 2.4.x** (the Gradle plugin picks the matching compiler plugin); other Kotlin versions
+  are refused with a clear error.
+- **Kotlin/JVM and Kotlin Multiplatform (JVM and JS)**. In common code every constraint works except those on
+  JVM-only types (`BigInteger`, `BigDecimal`, `java.time`, `java.util.Date`); generated tests are JVM projects only.
+  Native and Wasm targets are not supported yet.
 - The IR/FIR compiler APIs are not stable; each new Kotlin release needs a plugin release.
 
 ## Compatibility
@@ -239,6 +242,26 @@ Until the plugin is on JetBrains Marketplace, install it from disk: build it wit
 `./gradlew -p intellij-plugin buildPlugin`, then use Settings | Plugins | gear icon | Install Plugin from Disk with
 `intellij-plugin/build/distributions/field-validator-intellij-plugin.zip` (IntelliJ IDEA 2025.3 or newer). Every
 GitHub Release also has the zip attached.
+
+### Kotlin Multiplatform
+
+Apply the plugin to a multiplatform module the same way; the annotations and runtime are added to `commonMain`:
+
+```kotlin
+plugins {
+    kotlin("multiplatform")
+    id("io.github.abdullahkhan118.fieldvalidator")
+}
+
+kotlin {
+    jvm()
+    js { nodejs() }   // or browser()
+}
+```
+
+Constraints in common code are checked on every target, with the same messages. The generated code views are written
+per target (`build/generated/field-validator/jvmMain`, `jsMain`, ...). See [`sample-multiplatform`](sample-multiplatform),
+whose common tests run on the JVM and on Node (`./gradlew :sample-multiplatform:allTests`).
 
 ## Constraint reference
 
@@ -543,7 +566,8 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 **Reach**
 
-4. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+4. **Native and Wasm targets**: Kotlin Multiplatform works for JVM and JS; add the other targets to the annotations,
+   runtime and multiplatform sample (the runtime's common code already has no JVM dependency).
 
 **Decided against: validation groups** (different rule sets per context, as in Jakarta). Groups mean some rules are
 skipped when an object is built, which breaks the guarantee that an instance is always valid. Use a separate type per

@@ -1,13 +1,15 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.maven.publish)
 }
 
+// Multiplatform: the annotations are plain Kotlin. JVM and JS so far (see the README's Kotlin Multiplatform notes).
 kotlin {
     jvmToolchain(21)
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+    jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+    js { nodejs() }
 }
 
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

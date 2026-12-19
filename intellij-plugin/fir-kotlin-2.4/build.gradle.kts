@@ -58,5 +58,5 @@ tasks.test {
     useJUnitPlatform()
     dependsOn(tasks.jar)
     systemProperty("fieldvalidator.firJar", tasks.jar.get().archiveFile.get().asFile.absolutePath)
-    systemProperty("fieldvalidator.annotationsSources", rootDir.resolve("../annotations/src/main/kotlin").absolutePath)
+    systemProperty("fieldvalidator.annotationsSources", rootDir.resolve("../annotations/src/commonMain/kotlin").absolutePath)
 }

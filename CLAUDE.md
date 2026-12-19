@@ -25,8 +25,10 @@ Requires JDK 21 (toolchain) and emits Java 17 bytecode. A fresh clone builds wit
 
 ```
 settings.gradle.kts     pluginManagement { includeBuild("compiler-plugin-gradle") }  + includeBuild("compiler-plugin")
-annotations/            the constraint annotations (SOURCE retention)
-runtime/                ValidationError/Result/Exception + the check functions the generated code calls
+annotations/            the constraint annotations (SOURCE retention). Multiplatform (JVM, JS): src/commonMain
+runtime/                ValidationError/Result/Exception + the check functions the generated code calls. Multiplatform:
+                        commonMain (Checks.kt) + jvmMain (ChecksJvm.kt: BigInteger/BigDecimal, java.time), both generated
+sample-multiplatform/   KMP consumer (JVM + JS/Node); `:sample-multiplatform:allTests`
 compiler-plugin/        INCLUDED BUILD. FIR checker + IR extension (Kotlin compiler APIs, compileOnly)
   kotlin-2.4/           the same sources built against Kotlin 2.4 -> artifact compiler-plugin-kotlin-2.4
 kotlin-2.4-tests/       runs the real Kotlin 2.4 compiler with that jar (kctfork is tied to one Kotlin version)
@@ -82,7 +84,7 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
   makes a missing `message` an error. The IDE FIR jars read the same option (`IdeFirCompilerPluginRegistrar`).
 - Checks call `runtime/.../Checks.kt` (overloaded per type; the IR picks the overload whose `value`
   parameter accepts the property type, exact nullability first). They are fail-fast, treat `null` as
-  valid, and never put the value in messages. `Checks.kt` is GENERATED: edit
+  valid, and never put the value in messages. `Checks.kt` / `ChecksJvm.kt` are GENERATED: edit
   `runtime/tools/generate_checks.py` and run `python3 runtime/tools/generate_checks.py`.
 
 ## Adding a new constraint

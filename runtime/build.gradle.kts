@@ -1,20 +1,23 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.maven.publish)
     alias(libs.plugins.kotlin.serialization)
 }
 
-dependencies {
-    // checkCustom takes the annotations module's ConstraintValidator.
-    api(project(":annotations"))
-    implementation(libs.kotlinx.serialization.json)
-}
-
+// Multiplatform: common checks in commonMain; BigInteger/BigDecimal and date-time checks in jvmMain.
 kotlin {
     jvmToolchain(21)
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+    jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+    js { nodejs() }
+    sourceSets {
+        commonMain.dependencies {
+            // checkCustom takes the annotations module's ConstraintValidator.
+            api(project(":annotations"))
+            implementation(libs.kotlinx.serialization.json)
+        }
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }

@@ -45,19 +45,20 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
             }
         }
         requireIntellijPlugin(target)
-        target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
-            verifyKotlinVersion(target)
-            target.dependencies.add("implementation", "${BuildConfig.GROUP}:${BuildConfig.ANNOTATIONS_ARTIFACT}:${BuildConfig.VERSION}")
-            target.dependencies.add("implementation", "${BuildConfig.GROUP}:${BuildConfig.RUNTIME_ARTIFACT}:${BuildConfig.VERSION}")
+        // Kotlin/JVM: the libraries go to `implementation`; Kotlin Multiplatform: to `commonMainImplementation`.
+        mapOf(JVM_PLUGIN to "implementation", MULTIPLATFORM_PLUGIN to "commonMainImplementation").forEach { (plugin, configuration) ->
+            target.pluginManager.withPlugin(plugin) {
+                verifyKotlinVersion(target)
+                target.dependencies.add(configuration, "${BuildConfig.GROUP}:${BuildConfig.ANNOTATIONS_ARTIFACT}:${BuildConfig.VERSION}")
+                target.dependencies.add(configuration, "${BuildConfig.GROUP}:${BuildConfig.RUNTIME_ARTIFACT}:${BuildConfig.VERSION}")
+            }
         }
-        if (!target.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm")) {
-            target.afterEvaluate {
-                if (!target.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm")) {
-                    throw GradleException(
-                        "field-validator supports only Kotlin/JVM projects: apply `org.jetbrains.kotlin.jvm` " +
-                            "(Kotlin Multiplatform and Android are not supported in ${BuildConfig.VERSION}).",
-                    )
-                }
+        target.afterEvaluate {
+            if (!target.pluginManager.hasPlugin(JVM_PLUGIN) && !target.pluginManager.hasPlugin(MULTIPLATFORM_PLUGIN)) {
+                throw GradleException(
+                    "field-validator supports Kotlin/JVM and Kotlin Multiplatform (JVM, JS) projects: apply " +
+                        "`$JVM_PLUGIN` or `$MULTIPLATFORM_PLUGIN` (Android is not supported in ${BuildConfig.VERSION}).",
+                )
             }
         }
     }
@@ -96,7 +97,10 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
         val project = kotlinCompilation.target.project
         verifyKotlinVersion(project)
         val enabled = project.providers.gradleProperty(DUMP_PROPERTY).map { it.toBoolean() }.orElse(true)
-        val directory = project.layout.buildDirectory.dir("generated/field-validator/${kotlinCompilation.name}")
+        // Multiplatform targets each get their own folder (jvmMain, jsMain, ...), JVM projects keep main / test.
+        val multiplatform = project.pluginManager.hasPlugin(MULTIPLATFORM_PLUGIN)
+        val folder = if (multiplatform) kotlinCompilation.target.targetName + kotlinCompilation.name.replaceFirstChar { it.uppercase() } else kotlinCompilation.name
+        val directory = project.layout.buildDirectory.dir("generated/field-validator/$folder")
         // The listing is a real output of the compile task, so it is restored from the build cache, recreated
         // when deleted, and rewritten when the property is toggled.
         kotlinCompilation.compileTaskProvider.configure { task ->
@@ -117,7 +121,8 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
         }
         val settings = project.extensions.getByType(FieldValidatorExtension::class.java)
         val testsDirectory = project.layout.buildDirectory.dir("generated/field-validator/tests")
-        when (kotlinCompilation.name) {
+        // Generated tests: Kotlin/JVM projects only for now.
+        if (!multiplatform) when (kotlinCompilation.name) {
             // Main writes the tests; test compiles and runs them.
             "main" -> kotlinCompilation.compileTaskProvider.configure { task ->
                 task.outputs.dir(testsDirectory).optional()
@@ -136,7 +141,7 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
                 if (enabled.get()) add(FilesSubpluginOption("dumpDir", listOf(directory.get().asFile), FilesOptionKind.INTERNAL))
                 if (settings.requireMessages.get()) add(SubpluginOption("requireMessages", "true"))
                 if (settings.collectAllViolations.get()) add(SubpluginOption("collectAllViolations", "true"))
-                if (kotlinCompilation.name == "main" && settings.generateTests.get()) {
+                if (!multiplatform && kotlinCompilation.name == "main" && settings.generateTests.get()) {
                     add(FilesSubpluginOption("testsDir", listOf(testsDirectory.get().asFile), FilesOptionKind.INTERNAL))
                 }
             }
@@ -166,6 +171,9 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
     private companion object {
         /** Gradle property that turns the generated-code listing off when set to `false`. */
         const val DUMP_PROPERTY = "fieldvalidator.dumpGeneratedCode"
+
+        const val JVM_PLUGIN = "org.jetbrains.kotlin.jvm"
+        const val MULTIPLATFORM_PLUGIN = "org.jetbrains.kotlin.multiplatform"
 
         /** The Kotlin Gradle plugin's task that IntelliJ runs before a Gradle import. */
         const val IDEA_IMPORT_TASK = "prepareKotlinIdeaImport"

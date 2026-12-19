@@ -32,9 +32,9 @@ tasks.test {
     maxHeapSize = "1g"
     inputs.files(plugin24)
     val pluginJar = plugin24.elements.map { it.single().asFile.absolutePath }
-    val annotationsJar = project(":annotations").tasks.named<Jar>("jar").flatMap { it.archiveFile }
-    val runtimeJar = project(":runtime").tasks.named<Jar>("jar").flatMap { it.archiveFile }
-    dependsOn(":annotations:jar", ":runtime:jar")
+    val annotationsJar = project(":annotations").tasks.named<Jar>("jvmJar").flatMap { it.archiveFile }
+    val runtimeJar = project(":runtime").tasks.named<Jar>("jvmJar").flatMap { it.archiveFile }
+    dependsOn(":annotations:jvmJar", ":runtime:jvmJar")
     doFirst {
         systemProperty("fieldvalidator.plugin24", pluginJar.get())
         systemProperty("fieldvalidator.classpath", listOf(annotationsJar.get().asFile, runtimeJar.get().asFile).joinToString(File.pathSeparator))

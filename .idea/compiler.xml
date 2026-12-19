@@ -2,8 +2,12 @@
 <project version="4">
   <component name="CompilerConfiguration">
     <bytecodeTargetLevel target="21">
+      <module name="field-validator.annotations.main" target="17" />
+      <module name="field-validator.annotations.test" target="17" />
       <module name="field-validator.processor.main" target="17" />
       <module name="field-validator.processor.test" target="17" />
+      <module name="field-validator.runtime.main" target="17" />
+      <module name="field-validator.runtime.test" target="17" />
     </bytecodeTargetLevel>
   </component>
 </project>

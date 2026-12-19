@@ -34,6 +34,7 @@
             <option value="$PROJECT_DIR$/plugin-tests" />
             <option value="$PROJECT_DIR$/runtime" />
             <option value="$PROJECT_DIR$/sample" />
+            <option value="$PROJECT_DIR$/sample-multiplatform" />
           </set>
         </option>
       </GradleProjectSettings>

@@ -1,0 +1,6 @@
+<component name="ArtifactManager">
+  <artifact type="jar" name="sample-multiplatform-js-0.0.0-dev">
+    <output-path>$PROJECT_DIR$/sample-multiplatform/build/libs</output-path>
+    <root id="archive" name="sample-multiplatform-js-0.0.0-dev.jar" />
+  </artifact>
+</component>
