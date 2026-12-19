@@ -266,6 +266,15 @@ Notes:
   `@Min` / `@Max` from Jakarta are `@Range(min = ...)` / `@Range(max = ...)`.
 - **Lists of objects:** a `List<User>` needs no cascade annotation, every `User` validates itself when it is built.
   The list itself can carry `@Size`, `@FixedSize` or `@NotEmpty`. Uniqueness is what `Set` is for.
+- **Elements, keys and values:** put a constraint on a type argument to check every element of a `List`, `Set`,
+  other `Iterable` or array, or every key or value of a `Map`. Failures name the position, never the value:
+
+  ```kotlin
+  class Mailing(@NotEmpty val recipients: List<@Email String>, val priorities: Map<@NotBlank String, @Range(min = 1, max = 5) Int>)
+  // Mailing.recipients[1]: must be a valid email address      Mailing.priorities.values[0]: must be in 1..5
+  ```
+
+  One level deep (`List<List<@Email String>>` is a compile error: use a value class for the inner value).
 - **Time:** "now" comes from `ValidationClock.clock` (the system clock by default; set it in tests).
   The check runs at construction, not continuously.
 - **Arguments are checked at compile time:** an invalid regex, `min > max`, an empty `@OneOf`, a negative size, or
@@ -274,6 +283,24 @@ Notes:
 ```kotlin
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
+
+### Rules across properties: `@Check`
+
+A rule that involves several properties is a member function returning `true` when the object is valid:
+
+```kotlin
+class Booking(val start: LocalDate, var end: LocalDate) {
+    @Check(message = "end must not be before start")
+    private fun datesInOrder() = !end.isBefore(start)
+}
+
+Booking(LocalDate.of(2026, 5, 2), LocalDate.of(2026, 5, 1))   // Booking.datesInOrder: end must not be before start
+```
+
+Rules run once the object is fully constructed (also for `copy()`, secondary constructors and JSON decoding) and after
+every assignment to a `var` of the class. A failed assignment is undone before the exception is thrown, so the object
+never holds a combination the rules reject. A rule must be a member function with no parameters that returns
+`Boolean` and has a body; anything else is a compile error.
 
 ### Reporting every violation at once (optional, per module)
 
@@ -442,28 +469,24 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 **Validation**
 
-4. **Per-element constraints** for collections and maps, e.g. `List<@Email String>` (today: constrain the collection,
-   or wrap elements in a value class).
-5. **Cross-field rules** such as `start <= end`, via a class-level annotation or a user `@Check` function that the
-   generated `validate()` calls.
-6. **Custom constraints** defined by users (an annotation plus a check function) without changing the library.
-7. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
+4. **Custom constraints** defined by users (an annotation plus a check function) without changing the library.
+5. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
    guarantee.
 
 **Tooling**
 
-8. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
+6. **More IntelliJ diagnostics**: highlight literals that violate a constraint (`User(age = 5)` with
     `@Range(min = 18)`), quick fixes, completion for constraint arguments (see
     [`docs/intellij-plugin-plan.md`](docs/intellij-plugin-plan.md), milestones 2 to 6).
-9. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
-10. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+7. **detekt rule** flagging hard-coded invalid values in CI (`:detekt-rules` is waiting for it).
+8. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-11. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-12. **Java callers**: document and test that Java code goes through the same checked constructors.
-13. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+9. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+10. **Java callers**: document and test that Java code goes through the same checked constructors.
+11. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 

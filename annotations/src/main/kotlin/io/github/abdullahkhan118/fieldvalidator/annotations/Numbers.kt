@@ -25,7 +25,7 @@ package io.github.abdullahkhan118.fieldvalidator.annotations
  * @property max largest allowed value
  * @property message replaces the default text (`must be in min..max`)
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Range(val min: Long = Long.MIN_VALUE, val max: Long = Long.MAX_VALUE, val message: String = "")
 
@@ -38,7 +38,7 @@ annotation class Range(val min: Long = Long.MIN_VALUE, val max: Long = Long.MAX_
  *
  * @property message replaces the default text (`must be in [min, max]`)
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class DecimalRange(
     val min: Double = -Double.MAX_VALUE,
@@ -49,27 +49,27 @@ annotation class DecimalRange(
 )
 
 /** The annotated number (any of the six numeric types, `BigInteger` or `BigDecimal`) must be greater than zero. */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Positive(val message: String = "")
 
 /** The annotated number must be zero or greater. */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class PositiveOrZero(val message: String = "")
 
 /** The annotated number must be less than zero. */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Negative(val message: String = "")
 
 /** The annotated number must be zero or less. */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class NegativeOrZero(val message: String = "")
 
 /** The annotated number must not be zero. */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class NonZero(val message: String = "")
 
@@ -83,6 +83,6 @@ annotation class NonZero(val message: String = "")
  *
  * @property message replaces the default text (`must have at most 6 integer and 2 fraction digits`)
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Digits(val integer: Int, val fraction: Int = 0, val message: String = "")

@@ -80,3 +80,9 @@ class Settings(
         this.retries = retries
     }
 }
+
+/** Constraints on elements, keys and values: each one is checked and named by position (`recipients[1]`). */
+data class Mailing(
+    @NotEmpty val recipients: List<@Email String>,
+    val priorities: Map<@NotBlank String, @Range(min = 1, max = 5) Int> = emptyMap(),
+)

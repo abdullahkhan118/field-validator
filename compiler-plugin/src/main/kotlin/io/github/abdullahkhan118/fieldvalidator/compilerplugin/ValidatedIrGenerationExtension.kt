@@ -116,6 +116,8 @@ private class ParameterConstraints(
     /** The property holding the value, or `null` for a plain (non-property) constructor parameter. */
     val property: IrProperty?,
     val constraints: List<DecodedConstraint>,
+    /** Constraints on the elements, keys or values of the value (`List<@Email String>`). */
+    val elements: List<ElementConstraints> = emptyList(),
 )
 
 /**
@@ -208,7 +210,9 @@ private class ClassProcessor(
             val property = propertiesByName[parameter.name]?.takeIf { it.isInitializedFrom(parameter) }
             val calls: List<IrConstructorCall> =
                 parameter.annotations + property?.annotations.orEmpty() + property?.backingField?.annotations.orEmpty()
-            decode(calls)?.let { ParameterConstraints(parameter.name.asString(), parameter, property, it) }
+            val elements = parameter.type.elementConstraints(context.irBuiltIns)
+            val constraints = decode(calls).orEmpty()
+            if (constraints.isEmpty() && elements.isEmpty()) null else ParameterConstraints(parameter.name.asString(), parameter, property, constraints, elements)
         }
     }
 
@@ -267,7 +271,9 @@ private class ClassProcessor(
         irClass.properties.filter { it !in excluded && !it.isFakeOverride && !it.isDelegated && it.backingField != null }
             .toList().mapNotNull { property ->
                 val calls: List<IrConstructorCall> = property.annotations + property.backingField?.annotations.orEmpty()
-                decode(calls)?.let { ParameterConstraints(property.name.asString(), null, property, it) }
+                val elements = property.backingField?.type?.elementConstraints(context.irBuiltIns).orEmpty()
+                val constraints = decode(calls).orEmpty()
+                if (constraints.isEmpty() && elements.isEmpty()) null else ParameterConstraints(property.name.asString(), null, property, constraints, elements)
             }
 
     private fun decode(calls: List<IrConstructorCall>): List<DecodedConstraint>? =
@@ -293,17 +299,29 @@ private class ClassProcessor(
         val builder = DeclarationIrBuilder(context, primary.symbol)
         val checks = plainParams.flatMap { entry ->
             val parameter = entry.parameter ?: return@flatMap emptyList()
-            entry.constraints.mapNotNull { checkCall(builder, entry, builder.irGet(parameter), parameter.type, it) }
+            valueChecks(builder, primary, entry, { builder.irGet(parameter) }, parameter.type)
         }
         val afterSuper = body.statements.indexOfFirst { it is IrDelegatingConstructorCall || it is IrEnumConstructorCall } + 1
         body.statements.addAll(afterSuper, emitter.group(builder, primary, checks))
         view?.primaryConstructorChecks?.addAll(
             plainParams.flatMap { entry ->
                 val parameter = entry.parameter ?: return@flatMap emptyList()
-                entry.constraints.mapNotNull { render(entry, it, entry.name, parameter.type) }
+                entry.constraints.mapNotNull { render(entry, it, entry.name, parameter.type) } +
+                    entry.elements.flatMap { emitter.renderElements(displayName, entry.name, entry.name, it) }
             },
         )
     }
+
+    /** The checks of [entry] on the value [value] reads: its own constraints, then per-element ones. */
+    private fun valueChecks(
+        builder: IrBuilderWithScope,
+        parent: org.jetbrains.kotlin.ir.declarations.IrDeclarationParent,
+        entry: ParameterConstraints,
+        value: () -> IrExpression,
+        valueType: IrType,
+    ): List<IrExpression> =
+        entry.constraints.mapNotNull { checkCall(builder, entry, value(), valueType, it) } +
+            entry.elements.mapNotNull { emitter.elementChecks(builder, parent, displayName, entry.name, value(), it) }
 
     /**
      * A `var` property: check every later assignment too, at the start of its setter, so the stored value
@@ -316,13 +334,15 @@ private class ClassProcessor(
         val body = setter.body as? IrBlockBody ?: return
         val valueParameter = setter.parameters.lastOrNull { it.kind == IrParameterKind.Regular } ?: return
         val builder = DeclarationIrBuilder(context, setter.symbol)
-        val checks = entry.constraints.mapNotNull { constraint ->
-            checkCall(builder, entry, builder.irGet(valueParameter), valueParameter.type, constraint)
-        }
+        val checks = valueChecks(builder, setter, entry, { builder.irGet(valueParameter) }, valueParameter.type)
         if (checks.isEmpty()) return
         body.statements.addAll(0, emitter.group(builder, setter, checks))
         view?.setters?.add(
-            SetterView(entry.name, valueParameter.type.dumpKotlinLike(), entry.constraints.mapNotNull { render(entry, it, "value", valueParameter.type) }),
+            SetterView(
+                entry.name, valueParameter.type.dumpKotlinLike(),
+                entry.constraints.mapNotNull { render(entry, it, "value", valueParameter.type) } +
+                    entry.elements.flatMap { emitter.renderElements(displayName, entry.name, "value", it) },
+            ),
         )
         // The JVM backend replaces calls to *default* accessors with direct field access (also inside the
         // declaring class), which would skip our check. A setter that is no longer "default" is kept.
@@ -341,14 +361,15 @@ private class ClassProcessor(
                 declaredInFir != null,
                 values.flatMap { entry ->
                     val field = entry.property?.backingField ?: return@flatMap emptyList()
-                    entry.constraints.mapNotNull { render(entry, it, "this.${entry.name}", field.type) }
+                    entry.constraints.mapNotNull { render(entry, it, "this.${entry.name}", field.type) } +
+                        entry.elements.flatMap { emitter.renderElements(displayName, entry.name, "this.${entry.name}", it) }
                 } + rules.map { emitter.renderRule(displayName, it.function, it.message) },
             ),
         )
         val receiver = function.parameters.first { it.kind == IrParameterKind.DispatchReceiver }
         val builder = DeclarationIrBuilder(context, function.symbol)
         val body = context.irFactory.createBlockBody(UNDEFINED_OFFSET, UNDEFINED_OFFSET)
-        body.statements.addAll(emitter.group(builder, function, fieldChecks(builder, values, receiver) + ruleChecks(builder, rules, receiver)))
+        body.statements.addAll(emitter.group(builder, function, fieldChecks(builder, function, values, receiver) + ruleChecks(builder, rules, receiver)))
         function.body = body
         return function
     }
@@ -406,12 +427,15 @@ private class ClassProcessor(
     private fun callMethod(builder: IrBuilderWithScope, method: IrSimpleFunction, thisReceiver: IrValueParameter): IrExpression =
         builder.irCall(method.symbol).apply { arguments[0] = builder.irGet(thisReceiver) }
 
-    private fun fieldChecks(builder: IrBuilderWithScope, values: List<ParameterConstraints>, thisReceiver: IrValueParameter): List<IrExpression> =
+    private fun fieldChecks(
+        builder: IrBuilderWithScope,
+        parent: org.jetbrains.kotlin.ir.declarations.IrDeclarationParent,
+        values: List<ParameterConstraints>,
+        thisReceiver: IrValueParameter,
+    ): List<IrExpression> =
         values.flatMap { entry ->
             val field = entry.property?.backingField ?: return@flatMap emptyList()
-            entry.constraints.mapNotNull { constraint ->
-                checkCall(builder, entry, builder.irGetField(builder.irGet(thisReceiver), field), field.type, constraint)
-            }
+            valueChecks(builder, parent, entry, { builder.irGetField(builder.irGet(thisReceiver), field) }, field.type)
         }
 
     private fun checkCall(
@@ -450,6 +474,8 @@ private class FunctionProcessor(
         val checks = function.parameters.filter { it.kind == IrParameterKind.Regular }.flatMap { parameter ->
             parameter.annotations.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }.mapNotNull { constraint ->
                 emitter.call(builder, owner, parameter.name.asString(), builder.irGet(parameter), parameter.type, constraint)
+            } + parameter.type.elementConstraints(context.irBuiltIns).mapNotNull {
+                emitter.elementChecks(builder, function, owner, parameter.name.asString(), builder.irGet(parameter), it)
             }
         }
         if (checks.isEmpty()) return
@@ -468,6 +494,8 @@ private class FunctionProcessor(
         val checks = parameters.flatMap { parameter ->
             parameter.annotations.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }.mapNotNull { constraint ->
                 emitter.render(owner, parameter.name.asString(), parameter.name.asString(), parameter.type, constraint)
+            } + parameter.type.elementConstraints(context.irBuiltIns).flatMap {
+                emitter.renderElements(owner, parameter.name.asString(), parameter.name.asString(), it)
             }
         }
         return if (function is IrConstructor) {

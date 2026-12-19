@@ -82,4 +82,13 @@ class ShowcaseTest {
         assertEquals("retries", field { settings.retries = 0 })
         assertEquals(3, settings.retries)
     }
+
+    @Test
+    fun `elements, keys and values are each checked`() {
+        assertEquals(2, Mailing(listOf("a@b.co", "c@d.co"), mapOf("urgent" to 5)).recipients.size)
+        val bad = assertThrows(ValidationException::class.java) { Mailing(listOf("a@b.co", "nope")) }
+        assertEquals("Mailing.recipients[1]: must be a valid email address", bad.message)
+        val badValue = assertThrows(ValidationException::class.java) { Mailing(listOf("a@b.co"), mapOf("urgent" to 9)) }
+        assertEquals("Mailing.priorities.values[0]: must be in 1..5", badValue.message)
+    }
 }

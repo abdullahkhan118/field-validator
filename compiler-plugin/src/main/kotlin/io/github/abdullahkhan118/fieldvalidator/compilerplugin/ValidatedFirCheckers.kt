@@ -23,6 +23,8 @@ import org.jetbrains.kotlin.fir.analysis.checkers.declaration.FirFunctionChecker
 import org.jetbrains.kotlin.fir.declarations.FirFunction
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.types.isBoolean
+import org.jetbrains.kotlin.fir.types.customAnnotations
+import org.jetbrains.kotlin.fir.types.type
 import org.jetbrains.kotlin.fir.declarations.FirValueParameter
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
 import org.jetbrains.kotlin.fir.FirEvaluatorResult
@@ -69,6 +71,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
     val UNSUPPORTED_CONSTRAINT_TARGET by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val MISSING_CONSTRAINT_MESSAGE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
     val INVALID_RULE by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
+    val UNSUPPORTED_ELEMENT_CONSTRAINT by error1<PsiElement, String>(SourceElementPositioningStrategies.DEFAULT)
 
     override fun getRendererFactory(): BaseDiagnosticRendererFactory = Messages
 
@@ -94,6 +97,11 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
                 CommonRenderers.STRING,
             )
             map.put(
+                UNSUPPORTED_ELEMENT_CONSTRAINT,
+                "A constraint on a type argument checks the elements of a Collection, Iterable or Array, or the keys and values of a Map, one level deep: {0}.",
+                CommonRenderers.STRING,
+            )
+            map.put(
                 INVALID_RULE,
                 "@Check needs a member function of a class with no parameters that returns Boolean and has a body: {0}.",
                 CommonRenderers.STRING,
@@ -111,6 +119,7 @@ private object FirValidationErrors : KtDiagnosticsContainer() {
 private val COLLECTION = ClassId.topLevel(FqName("kotlin.collections.Collection"))
 private val MAP = ClassId.topLevel(FqName("kotlin.collections.Map"))
 private val CHAR_SEQUENCE = ClassId.topLevel(FqName("kotlin.CharSequence"))
+private val ITERABLE = ClassId.topLevel(FqName("kotlin.collections.Iterable"))
 
 /** What the constraint specs need to know about [this] type. */
 private fun ConeKotlinType.facts(session: FirSession): TypeFacts {
@@ -176,6 +185,42 @@ private fun checkAnnotations(annotations: List<FirAnnotation>, type: ConeKotlinT
     }
 }
 
+/**
+ * Constraints written on type arguments (`List<@Email String>`): checked against the element type. Only the elements of
+ * an `Iterable` / array and the keys and values of a `Map` are supported, one level deep.
+ */
+context(context: CheckerContext, reporter: DiagnosticReporter)
+private fun checkElementAnnotations(type: ConeKotlinType, requireMessages: Boolean) {
+    val session = context.session
+    val expanded = type.fullyExpandedType()
+    fun constraintsOn(t: ConeKotlinType) = t.customAnnotations.filter { it.specOrNull() != null }
+    fun report(annotations: List<FirAnnotation>, reason: String) = annotations.forEach { annotation ->
+        annotation.source?.let { reporter.reportOn(it, FirValidationErrors.UNSUPPORTED_ELEMENT_CONSTRAINT, reason) }
+    }
+    report(constraintsOn(expanded), "put a constraint on the whole value on the declaration, not on its type")
+    val isMap = expanded.isSubtypeOf(MAP.constructClassLikeType(Array(2) { ConeStarProjection }, isMarkedNullable = true), session)
+    val isElements = expanded.classId?.asFqNameString() == "kotlin.Array" ||
+        expanded.isSubtypeOf(ITERABLE.constructClassLikeType(arrayOf(ConeStarProjection), isMarkedNullable = true), session)
+    expanded.typeArguments.forEachIndexed { index, argument ->
+        val argumentType = argument.type ?: return@forEachIndexed
+        val constraints = constraintsOn(argumentType)
+        val supported = (isMap && index <= 1) || (isElements && !isMap && index == 0)
+        if (!supported) {
+            report(constraints, "this type is not a Collection, Iterable, Array or Map")
+        } else {
+            checkAnnotations(constraints, argumentType, requireMessages)
+        }
+        argumentType.fullyExpandedType().typeArguments.forEach { nested ->
+            nested.type?.let { report(constraintsOn(it), "only one level is supported; wrap the inner value in a value class instead") }
+        }
+    }
+}
+
+/** `true` if [type] or one of its type arguments carries a constraint annotation. */
+private fun hasElementAnnotations(type: ConeKotlinType): Boolean =
+    type.customAnnotations.any { it.specOrNull() != null } ||
+        type.typeArguments.any { argument -> argument.type?.let { hasElementAnnotations(it) } == true }
+
 /** Reports a constraint annotation on something that is not a primary-constructor parameter. */
 context(context: CheckerContext, reporter: DiagnosticReporter)
 private fun reportUnsupportedTarget(annotations: List<FirAnnotation>, reason: String) {
@@ -196,8 +241,11 @@ private class ConstraintAnnotationPropertyChecker(private val requireMessages: B
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirProperty) {
         val annotations = declaration.annotations + declaration.backingField?.annotations.orEmpty()
-        if (annotations.none { it.specOrNull() != null }) return
         val kind = declaration.source?.kind
+        if (kind == KtRealSourceElementKind && hasElementAnnotations(declaration.returnTypeRef.coneType)) {
+            checkElementAnnotations(declaration.returnTypeRef.coneType, requireMessages)
+        }
+        if (annotations.none { it.specOrNull() != null }) return
         // Generated declarations (copy(), serializers, ...) copy annotations but are not user code.
         if (kind != KtRealSourceElementKind && kind !is KtFakeSourceElementKind.PropertyFromParameter) return
         if (kind is KtFakeSourceElementKind.PropertyFromParameter) {
@@ -228,9 +276,10 @@ private class ConstraintAnnotationPropertyChecker(private val requireMessages: B
 private class ConstraintAnnotationValueParameterChecker(private val requireMessages: Boolean) : FirDeclarationChecker<FirValueParameter>(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirValueParameter) {
-        if (declaration.annotations.none { it.specOrNull() != null }) return
         // Parameters of generated functions (data class copy(), serialization constructors) copy annotations.
         if (declaration.source?.kind != KtRealSourceElementKind) return
+        if (hasElementAnnotations(declaration.returnTypeRef.coneType)) checkElementAnnotations(declaration.returnTypeRef.coneType, requireMessages)
+        if (declaration.annotations.none { it.specOrNull() != null }) return
         val reason = unsupportedOwnerReason(context.containingDeclarations.lastOrNull())
         if (reason == null) {
             checkAnnotations(declaration.annotations, declaration.returnTypeRef.coneType, requireMessages)

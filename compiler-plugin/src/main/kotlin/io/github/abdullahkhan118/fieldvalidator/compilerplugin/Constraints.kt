@@ -7,7 +7,13 @@ import org.jetbrains.kotlin.ir.expressions.IrConstructorCall
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.IrVararg
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
+import org.jetbrains.kotlin.ir.IrBuiltIns
+import org.jetbrains.kotlin.ir.types.IrSimpleType
+import org.jetbrains.kotlin.ir.types.IrType
+import org.jetbrains.kotlin.ir.types.IrTypeProjection
 import org.jetbrains.kotlin.ir.types.classFqName
+import org.jetbrains.kotlin.ir.types.classOrNull
+import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 
 /**
  * One constraint annotation use, decoded from IR. [startOffset] / [endOffset] locate the annotation in the source,
@@ -44,4 +50,29 @@ internal fun IrConstructorCall.toConstraint(): DecodedConstraint? {
         parameter.name.asString() to arguments.getOrNull(index).constantValue()
     }.toMap()
     return DecodedConstraint(spec, AnnotationValues(values), startOffset, endOffset)
+}
+
+/** Per-element constraints of a container (`List<@Email String>`): [kind] as in the runtime's `ConstraintElements`. */
+internal class ElementConstraints(val kind: Int, val elementType: IrType, val constraints: List<DecodedConstraint>)
+
+internal const val ELEMENTS = 0
+internal const val KEYS = 1
+internal const val VALUES = 2
+
+/** The constraints written on the type arguments of this container type (one level deep). */
+internal fun IrType.elementConstraints(builtIns: IrBuiltIns): List<ElementConstraints> {
+    val simple = this as? IrSimpleType ?: return emptyList()
+    val arguments = simple.arguments.map { (it as? IrTypeProjection)?.type }
+    fun decode(kind: Int, type: IrType?): ElementConstraints? {
+        type ?: return null
+        val constraints = type.annotations.distinctBy { it.dedupeKey() }.mapNotNull { it.toConstraint() }
+        return if (constraints.isEmpty()) null else ElementConstraints(kind, type, constraints)
+    }
+    val isMap = classOrNull == builtIns.mapClass || isSubtypeOfClass(builtIns.mapClass)
+    val isElements = classFqName?.asString() == "kotlin.Array" || classOrNull == builtIns.iterableClass || isSubtypeOfClass(builtIns.iterableClass)
+    return when {
+        isMap -> listOfNotNull(decode(KEYS, arguments.getOrNull(0)), decode(VALUES, arguments.getOrNull(1)))
+        isElements -> listOfNotNull(decode(ELEMENTS, arguments.getOrNull(0)))
+        else -> emptyList()
+    }
 }

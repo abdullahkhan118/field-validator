@@ -11,6 +11,9 @@ import org.jetbrains.kotlin.ir.IrStatement
 import org.jetbrains.kotlin.ir.builders.declarations.buildVariable
 import org.jetbrains.kotlin.ir.builders.irGet
 import org.jetbrains.kotlin.ir.builders.irTry
+import org.jetbrains.kotlin.ir.builders.irAs
+import org.jetbrains.kotlin.ir.builders.irBlock
+import org.jetbrains.kotlin.ir.builders.irWhile
 import org.jetbrains.kotlin.ir.declarations.IrConstructor
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationParent
@@ -97,6 +100,8 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, 
         value: IrExpression,
         valueType: IrType,
         constraint: DecodedConstraint,
+        /** Overrides [property] with a name computed at run time (per-element checks). */
+        propertyExpression: IrExpression? = null,
     ): IrExpression? {
         val function = runtimeFunction(constraint.spec.runtimeFunction(constraint.values), valueType) ?: return null
         val extras = constraint.spec.extras(constraint.values)
@@ -105,11 +110,72 @@ internal class CheckEmitter(private val context: IrPluginContext, file: IrFile, 
         val at = DeclarationIrBuilder(context, builder.scope.scopeOwnerSymbol, constraint.startOffset, constraint.endOffset)
         return at.irCall(function).apply {
             arguments[0] = at.irString(className)
-            arguments[1] = at.irString(property)
+            arguments[1] = propertyExpression ?: at.irString(property)
             arguments[2] = at.irString(constraint.values.message)
             arguments[3] = value
             extras.forEachIndexed { index, extra -> arguments[4 + index] = at.argument(extra, lastParameter) }
         }
+    }
+
+    /**
+     * Per-element checks of one container [value]:
+     * ```kotlin
+     * val elements = ConstraintElements(value, "tags", ELEMENTS)
+     * while (elements.advance()) { checkEmail("User", elements.name(), "", elements.current() as String) }
+     * ```
+     */
+    fun elementChecks(
+        builder: IrBuilderWithScope,
+        parent: IrDeclarationParent,
+        className: String,
+        property: String,
+        value: IrExpression,
+        element: ElementConstraints,
+    ): IrExpression? {
+        val cursorClass = finder.findClass(ClassId(FqName(RUNTIME_PACKAGE), Name.identifier("ConstraintElements"))) ?: return null
+        fun member(name: String) = cursorClass.owner.declarations.filterIsInstance<IrSimpleFunction>().single { it.name.asString() == name }
+        val constructor = cursorClass.owner.declarations.filterIsInstance<IrConstructor>().single()
+        val cursor = buildVariable(
+            parent, builder.startOffset, builder.endOffset, IrDeclarationOrigin.DEFINED, Name.identifier("\$elements"), cursorClass.defaultType,
+        ).apply {
+            initializer = builder.irCall(constructor.symbol).apply {
+                arguments[0] = value
+                arguments[1] = builder.irString(property)
+                arguments[2] = builder.irInt(element.kind)
+            }
+        }
+        fun onCursor(name: String) = builder.irCall(member(name).symbol).apply { arguments[0] = builder.irGet(cursor) }
+        val checks = element.constraints.mapNotNull { constraint ->
+            call(
+                builder, className, property, builder.irAs(onCursor("current"), element.elementType), element.elementType, constraint,
+                propertyExpression = onCursor("name"),
+            )
+        }
+        if (checks.isEmpty()) return null
+        val loop = builder.irWhile().apply {
+            condition = onCursor("advance")
+            body = builder.irBlock { checks.forEach { +it } }
+        }
+        return builder.irBlock {
+            +cursor
+            +loop
+        }
+    }
+
+    /** [elementChecks] as source text for the generated-code view. */
+    fun renderElements(className: String, property: String, valueText: String, element: ElementConstraints): List<String> {
+        val source = when (element.kind) {
+            KEYS -> "$valueText.keys"
+            VALUES -> "$valueText.values"
+            else -> valueText
+        }
+        val label = when (element.kind) {
+            KEYS -> "$property.keys[i]"
+            VALUES -> "$property.values[i]"
+            else -> "$property[i]"
+        }
+        return element.constraints.mapNotNull { render(className, label, "element", element.elementType, it) }
+            .map { "for (element in $source) $it" }
     }
 
     /** `checkRule(className, "<rule>", message, <this>.<rule>())` for a `@Check` rule function. */

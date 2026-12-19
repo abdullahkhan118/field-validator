@@ -64,3 +64,44 @@ class ViolationCollector {
         if (errors.isNotEmpty()) throw ValidationException(ValidationResult(errors.toList()))
     }
 }
+
+/**
+ * Walks the elements a per-element constraint checks (`List<@Email String>`, `Map<String, @Positive Int>`), for the
+ * generated code. [kind]: [ELEMENTS] of an `Iterable` or array, the [KEYS] or the [VALUES] of a `Map`. A `null`
+ * container has no elements. Failures are named by position (`tags[2]`, `scores.values[0]`), never by value.
+ */
+class ConstraintElements(container: Any?, private val property: String, private val kind: Int) {
+    private val iterator: Iterator<Any?> = when (container) {
+        null -> emptyList<Any?>().iterator()
+        is Map<*, *> -> if (kind == KEYS) container.keys.iterator() else container.values.iterator()
+        is Iterable<*> -> container.iterator()
+        is Array<*> -> container.iterator()
+        else -> throw IllegalArgumentException("field-validator: cannot iterate ${container::class}")
+    }
+    private var index = -1
+    private var current: Any? = null
+
+    /** Moves to the next element; `false` when there is none. */
+    fun advance(): Boolean {
+        if (!iterator.hasNext()) return false
+        current = iterator.next()
+        index++
+        return true
+    }
+
+    /** The current element. */
+    fun current(): Any? = current
+
+    /** The name used in messages for the current element. */
+    fun name(): String = when (kind) {
+        KEYS -> "$property.keys[$index]"
+        VALUES -> "$property.values[$index]"
+        else -> "$property[$index]"
+    }
+
+    companion object {
+        const val ELEMENTS = 0
+        const val KEYS = 1
+        const val VALUES = 2
+    }
+}

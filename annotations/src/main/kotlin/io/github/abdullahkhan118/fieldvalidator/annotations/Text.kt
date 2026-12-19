@@ -20,7 +20,7 @@ package io.github.abdullahkhan118.fieldvalidator.annotations
  * @property decimals the allowed `Float` / `Double` values
  * @property message replaces the default text (`must be one of [...]`)
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class OneOf(
     val strings: Array<String> = [],
@@ -35,7 +35,7 @@ annotation class OneOf(
  *
  * @property ignoreCase match case-insensitively
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Pattern(val regex: String, val ignoreCase: Boolean = false, val message: String = "")
 
@@ -43,7 +43,7 @@ annotation class Pattern(val regex: String, val ignoreCase: Boolean = false, val
  * The annotated text must contain at least one non-whitespace character. Only allowed on non-null
  * types: a nullable type contradicts the rule, so declare it as `String`, not `String?`.
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class NotBlank(val message: String = "")
 
@@ -51,6 +51,6 @@ annotation class NotBlank(val message: String = "")
  * The annotated text must look like an e-mail address: `local@domain.tld` with at least one dot in the
  * domain (stricter than Jakarta's `@Email`, which also accepts `a@b`).
  */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.TYPE)
 @Retention(AnnotationRetention.SOURCE)
 annotation class Email(val message: String = "")
