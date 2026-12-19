@@ -238,10 +238,14 @@ file in an unknown format is never overwritten. Turn this off with:
 fieldvalidator.intellijRequiredPlugin=false
 ```
 
-Until the plugin is on JetBrains Marketplace, install it from disk: build it with
-`./gradlew -p intellij-plugin buildPlugin`, then use Settings | Plugins | gear icon | Install Plugin from Disk with
-`intellij-plugin/build/distributions/field-validator-intellij-plugin.zip` (IntelliJ IDEA 2025.3 or newer). Every
-GitHub Release also has the zip attached.
+The plugin is published on GitHub, as a custom plugin repository (IntelliJ IDEA 2025.3 or newer). Add it once:
+
+1. Settings | Plugins | gear icon | **Manage Plugin Repositories...** | **+**
+2. Paste `https://github.com/abdullahkhan118/field-validator/releases/latest/download/updatePlugins.xml`
+3. Search for **field-validator** on the Marketplace tab and install it. IntelliJ then offers updates with each release.
+
+Every GitHub Release also has the zip attached for Install Plugin from Disk, and
+`./gradlew -p intellij-plugin buildPlugin` builds it locally (`intellij-plugin/build/distributions/`).
 
 ### Kotlin Multiplatform
 
@@ -560,9 +564,7 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 **Distribution**
 
-1. **Publish to the JetBrains Marketplace, Maven Central and the Gradle Plugin Portal**: the release workflow is ready
-   (see Releasing); it needs the accounts and their secrets.
-2. **More Kotlin lines**: 2.5 and 2.4 are built and tested; add the next line (2.6) when it ships, as
+1. **More Kotlin lines**: 2.5 and 2.4 are built and tested; add the next line (2.6) when it ships, as
    `compiler-plugin/kotlin-<version>` plus its tests.
 
 **Decided against: validation groups** (different rule sets per context, as in Jakarta). Groups mean some rules are
@@ -588,11 +590,13 @@ site (`.github/workflows/docs.yml`: one page per README section, MkDocs Material
 Settings > Pages > Source: GitHub Actions). You can also run the workflow by hand from the Actions tab.
 
 It needs **no secrets** for that (built-in `GITHUB_TOKEN`) and is free on a public repository with GitHub-hosted
-runners. The IntelliJ plugin zip is attached to every GitHub Release too. `./gradlew publishToMavenLocal` checks the
+runners. The IntelliJ plugin zip and `updatePlugins.xml` are attached to every GitHub Release too, which makes the
+releases an IntelliJ plugin repository (see [IntelliJ plugin](#intellij-plugin-suggested-automatically)). `./gradlew publishToMavenLocal` checks the
 artifacts and POM metadata locally.
 
-Three more destinations switch on by themselves once their repository secrets exist (Settings > Secrets and
-variables > Actions); without them the steps are skipped:
+**GitHub is the publishing channel**: everything above needs no account or secret. Three optional registries switch on
+by themselves if their repository secrets are ever added (Settings > Secrets and variables > Actions); without them
+the steps are skipped:
 
 | Destination | Secrets | What it gives users |
 |---|---|---|

@@ -86,3 +86,34 @@ tasks.test {
     // Lets a test compare the plugin's list of constraint annotations with the annotations module.
     systemProperty("fieldvalidator.annotationsDir", rootDir.resolve("../annotations/src/commonMain/kotlin").absolutePath)
 }
+
+/*
+ * IntelliJ custom plugin repository on GitHub Releases: the release workflow attaches this file next to the zip, so
+ * users add https://github.com/abdullahkhan118/field-validator/releases/latest/download/updatePlugins.xml once under
+ * Settings | Plugins | gear icon | Manage Plugin Repositories, then install and update the plugin from there.
+ */
+val updatePluginsXml by tasks.registering {
+    description = "Writes build/distributions/updatePlugins.xml for the GitHub Releases plugin repository."
+    val version = project.version.toString()
+    val releaseTag = providers.gradleProperty("releaseTag").orElse("v$version")
+    val output = layout.buildDirectory.file("distributions/updatePlugins.xml")
+    inputs.property("version", version)
+    inputs.property("releaseTag", releaseTag)
+    outputs.file(output)
+    doLast {
+        val url = "https://github.com/abdullahkhan118/field-validator/releases/download/${releaseTag.get()}/field-validator-intellij-plugin.zip"
+        output.get().asFile.writeText(
+            """
+            |<?xml version="1.0" encoding="UTF-8"?>
+            |<plugins>
+            |  <plugin id="io.github.abdullahkhan118.fieldvalidator.intellij" url="$url" version="$version">
+            |    <idea-version since-build="253"/>
+            |    <name>field-validator</name>
+            |    <vendor url="https://github.com/abdullahkhan118/field-validator">field-validator</vendor>
+            |    <description>Shows the code the field-validator compiler plugin generates, and its constraint errors, in the editor.</description>
+            |  </plugin>
+            |</plugins>
+            |""".trimMargin(),
+        )
+    }
+}
