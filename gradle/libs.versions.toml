@@ -16,6 +16,8 @@ intellij-ide = "2025.3.6.4"
 # the editor runs our FIR part against these. One FIR jar per major.minor, see intellij-plugin/fir-kotlin-*.
 ide-kotlin-k24 = "2.4.10"
 ide-kotlin-k25 = "2.5.0"
+# Older Kotlin lines the compiler plugin is also built for (compiler-plugin/kotlin-2.4).
+kotlin24 = "2.4.10"
 maven-publish = "0.37.0"
 plugin-publish = "2.2.1"
 
@@ -27,6 +29,7 @@ kotlin-gradle-plugin-api = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin
 detekt-api = { module = "io.gitlab.arturbosch.detekt:detekt-api", version.ref = "detekt" }
 detekt-test = { module = "io.gitlab.arturbosch.detekt:detekt-test", version.ref = "detekt" }
 kotlin-serialization-compiler-plugin = { module = "org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable", version.ref = "kotlin" }
+kotlin24-compiler-embeddable = { module = "org.jetbrains.kotlin:kotlin-compiler-embeddable", version.ref = "kotlin24" }
 kotlinc-ide-k24 = { module = "org.jetbrains.kotlin:kotlin-compiler", version.ref = "ide-kotlin-k24" }
 kotlinc-ide-k25 = { module = "org.jetbrains.kotlin:kotlin-compiler", version.ref = "ide-kotlin-k25" }
 kctfork-core = { module = "dev.zacsweers.kctfork:core", version.ref = "kctfork" }

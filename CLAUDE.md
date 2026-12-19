@@ -28,6 +28,8 @@ settings.gradle.kts     pluginManagement { includeBuild("compiler-plugin-gradle"
 annotations/            the constraint annotations (SOURCE retention)
 runtime/                ValidationError/Result/Exception + the check functions the generated code calls
 compiler-plugin/        INCLUDED BUILD. FIR checker + IR extension (Kotlin compiler APIs, compileOnly)
+  kotlin-2.4/           the same sources built against Kotlin 2.4 -> artifact compiler-plugin-kotlin-2.4
+kotlin-2.4-tests/       runs the real Kotlin 2.4 compiler with that jar (kctfork is tied to one Kotlin version)
 compiler-plugin-gradle/ INCLUDED BUILD. Gradle plugin; BuildConfig (generated) holds its coordinates
 plugin-tests/           kctfork tests that compile snippets with the plugin and run them
 sample/                 consumer using the real Gradle plugin; end-to-end tests
@@ -44,8 +46,9 @@ gradle/libs.versions.toml   single version catalog, also imported by the two inc
   IntelliJ's Gradle sync) to add the IntelliJ plugin to `.idea/externalDependencies.xml`; property
   `fieldvalidator.intellijRequiredPlugin=false` turns it off. The plugin id lives in BuildConfig (INTELLIJ_PLUGIN_ID)
   and must match `intellij-plugin/build.gradle.kts`.
-- Compiler plugins are version-locked: the Gradle plugin fails the build if the consumer's Kotlin
-  major.minor differs from `libs.versions.kotlin`. When bumping Kotlin, re-port the compiler APIs
+- Compiler plugins are version-locked: the Gradle plugin picks `compiler-plugin` for `libs.versions.kotlin` and
+  `compiler-plugin-kotlin-<x.y>` for the older lines in BuildConfig.OLDER_KOTLIN_LINES (`KotlinLines`), and fails the
+  build for any other Kotlin version. Catalog names must not start with `kotlin-` (that breaks `libs.versions.kotlin`). When bumping Kotlin, re-port the compiler APIs
   (FIR diagnostics, IR builders change between releases) and use a matching kctfork version.
 - Kotlin compiler sources for API lookups: `kotlin-compiler-embeddable-<ver>-sources.jar` on Maven Central.
 

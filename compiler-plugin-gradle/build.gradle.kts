@@ -36,6 +36,8 @@ buildConfig {
     buildConfigField("COMPILER_PLUGIN_ARTIFACT", "compiler-plugin")
     buildConfigField("VERSION", project.version.toString())
     buildConfigField("KOTLIN_VERSION", libs.versions.kotlin.get())
+    // Older Kotlin lines with their own compiler-plugin artifact (compiler-plugin/kotlin-<version>).
+    buildConfigField("OLDER_KOTLIN_LINES", libs.versions.kotlin24.get().split('.').take(2).joinToString("."))
     buildConfigField("ANNOTATIONS_ARTIFACT", "annotations")
     buildConfigField("RUNTIME_ARTIFACT", "runtime")
     // Must match the id in intellij-plugin/build.gradle.kts and its plugin.xml.

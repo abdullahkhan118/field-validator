@@ -22,5 +22,6 @@ include(
     ":runtime",
     ":detekt-rules",
     ":plugin-tests",
+    ":kotlin-2.4-tests",
     ":sample",
 )

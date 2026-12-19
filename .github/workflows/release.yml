@@ -95,7 +95,7 @@ jobs:
         run: |
           ./gradlew publishToMavenLocal
           gh release create "v${{ steps.version.outputs.version }}" --target "$GITHUB_SHA" \
-            --notes "Built for Kotlin ${{ steps.version.outputs.kotlin }} (JVM). Use this exact Kotlin minor version." \
+            --notes "Built for Kotlin ${{ steps.version.outputs.kotlin }} and 2.4.x (JVM); the Gradle plugin picks the matching compiler plugin." \
             --generate-notes \
             ~/.m2/repository/io/github/abdullahkhan118/fieldvalidator/*/*/*.jar \
             intellij-plugin/build/distributions/field-validator-intellij-plugin.zip

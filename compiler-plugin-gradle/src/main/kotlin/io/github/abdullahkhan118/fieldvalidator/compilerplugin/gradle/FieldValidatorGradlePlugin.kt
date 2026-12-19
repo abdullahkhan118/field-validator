@@ -27,6 +27,9 @@ import org.jetbrains.kotlin.gradle.plugin.SubpluginOption
  */
 abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
+    /** The compiler-plugin artifact for this project's Kotlin line (set once the Kotlin version is known). */
+    private var compilerPluginArtifact: String = BuildConfig.COMPILER_PLUGIN_ARTIFACT
+
     override fun apply(target: Project) {
         target.extensions.create(FieldValidatorExtension.NAME, FieldValidatorExtension::class.java).apply {
             // findProperty sees -P, the root gradle.properties and the module's own gradle.properties.
@@ -120,7 +123,7 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
 
     override fun getPluginArtifact(): SubpluginArtifact = SubpluginArtifact(
         groupId = BuildConfig.GROUP,
-        artifactId = BuildConfig.COMPILER_PLUGIN_ARTIFACT,
+        artifactId = compilerPluginArtifact,
         version = BuildConfig.VERSION,
     )
 
@@ -128,13 +131,11 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
         val actual = (project.extensions.findByName("kotlin") as? KotlinTopLevelExtensionConfig)
             ?.coreLibrariesVersion
             ?: return
-        if (majorMinor(actual) != majorMinor(BuildConfig.KOTLIN_VERSION)) {
-            throw GradleException(
-                "field-validator ${BuildConfig.VERSION} was built for Kotlin ${majorMinor(BuildConfig.KOTLIN_VERSION)}.x " +
-                    "but this project uses Kotlin $actual. Compiler plugins only work with the Kotlin version " +
-                    "they were built against: use Kotlin ${BuildConfig.KOTLIN_VERSION} or a matching field-validator release.",
-            )
-        }
+        compilerPluginArtifact = KotlinLines.artifactFor(actual) ?: throw GradleException(
+            "field-validator ${BuildConfig.VERSION} supports Kotlin ${KotlinLines.supported.joinToString(", ") { "$it.x" }} " +
+                "but this project uses Kotlin $actual. Compiler plugins only work with the Kotlin version " +
+                "they were built against: use one of those or a matching field-validator release.",
+        )
     }
 
     private companion object {
@@ -144,6 +145,4 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
         /** The Kotlin Gradle plugin's task that IntelliJ runs before a Gradle import. */
         const val IDEA_IMPORT_TASK = "prepareKotlinIdeaImport"
     }
-
-    private fun majorMinor(version: String): String = version.split('.').take(2).joinToString(".")
 }

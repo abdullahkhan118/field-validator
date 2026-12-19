@@ -14,6 +14,7 @@ allprojects {
 // `./gradlew build` should also build the two included builds.
 tasks.named("build") {
     dependsOn(gradle.includedBuild("compiler-plugin").task(":build"))
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":compiler-plugin-kotlin-2.4:build"))
     dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":build"))
 }
 
@@ -22,6 +23,7 @@ tasks.register("publishToMavenLocal") {
     group = "publishing"
     description = "Publishes every module, including the two included builds, to the local Maven repository."
     dependsOn(gradle.includedBuild("compiler-plugin").task(":publishToMavenLocal"))
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":compiler-plugin-kotlin-2.4:publishToMavenLocal"))
     dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":publishToMavenLocal"))
 }
 
@@ -31,6 +33,7 @@ tasks.register("publishLibrariesToMavenCentral") {
     description = "Publishes annotations, runtime and compiler-plugin to Maven Central (Central Portal)."
     dependsOn(":annotations:publishToMavenCentral", ":runtime:publishToMavenCentral")
     dependsOn(gradle.includedBuild("compiler-plugin").task(":publishToMavenCentral"))
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":compiler-plugin-kotlin-2.4:publishToMavenCentral"))
 }
 
 tasks.register("publishGradlePlugin") {
@@ -45,5 +48,6 @@ tasks.register("publishToGitHubPackages") {
     dependsOn(":annotations:publishAllPublicationsToGitHubPackagesRepository")
     dependsOn(":runtime:publishAllPublicationsToGitHubPackagesRepository")
     dependsOn(gradle.includedBuild("compiler-plugin").task(":publishAllPublicationsToGitHubPackagesRepository"))
+    dependsOn(gradle.includedBuild("compiler-plugin").task(":compiler-plugin-kotlin-2.4:publishAllPublicationsToGitHubPackagesRepository"))
     dependsOn(gradle.includedBuild("compiler-plugin-gradle").task(":publishAllPublicationsToGitHubPackagesRepository"))
 }

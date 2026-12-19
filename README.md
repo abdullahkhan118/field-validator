@@ -167,16 +167,19 @@ the violated `@Range` line. This needs no plugin or setting. The same line shows
   extension or top-level ones), function parameters, and the type arguments of collections, arrays and maps.
 - Messages contain class, property and constraint, never the value (values are often personal data).
 - Regexes are compiled once per pattern and cached, not once per class in a static field.
-- **Version-locked to Kotlin 2.5.x**, and JVM-only (the Gradle plugin refuses to apply otherwise).
+- **Built for Kotlin 2.5.x and 2.4.x** (the Gradle plugin picks the matching compiler plugin), and JVM-only; other
+  Kotlin versions are refused with a clear error.
 - The IR/FIR compiler APIs are not stable; each new Kotlin release needs a plugin release.
 
 ## Compatibility
 
-Releases use calendar versioning, `YYYY.MM.MICRO`. Each release is built for exactly one Kotlin minor version, stated in its release notes.
+Releases use calendar versioning, `YYYY.MM.MICRO`. Each release ships a compiler plugin per supported Kotlin line
+(`compiler-plugin` for the current one, `compiler-plugin-kotlin-2.4` for 2.4); the Gradle plugin picks the one that
+matches your project's Kotlin version.
 
 | field-validator | Kotlin | JDK to build / run | Gradle |
 |---|---|---|---|
-| 2026.12.x | 2.5.x | build on 21, bytecode targets 17 | 9.x |
+| 2026.12.x | 2.5.x, 2.4.x | build on 21, bytecode targets 17 | 9.x |
 
 ## Installation
 
@@ -501,8 +504,8 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 1. **Publish to the JetBrains Marketplace, Maven Central and the Gradle Plugin Portal**: the release workflow is ready
    (see Releasing); it needs the accounts and their secrets.
-2. **Kotlin version matrix**: CI and a release per supported Kotlin major.minor, since compiler plugins are
-   version-locked.
+2. **More Kotlin lines**: 2.5 and 2.4 are built and tested; add the next line (2.6) when it ships, as
+   `compiler-plugin/kotlin-<version>` plus its tests.
 
 **Validation**
 

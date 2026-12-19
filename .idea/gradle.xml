@@ -10,6 +10,7 @@
               <build path="$PROJECT_DIR$/compiler-plugin" name="compiler-plugin">
                 <projects>
                   <project path="$PROJECT_DIR$/compiler-plugin" />
+                  <project path="$PROJECT_DIR$/compiler-plugin/kotlin-2.4" />
                 </projects>
               </build>
               <build path="$PROJECT_DIR$/compiler-plugin-gradle" name="compiler-plugin-gradle">
@@ -27,7 +28,9 @@
             <option value="$PROJECT_DIR$/annotations" />
             <option value="$PROJECT_DIR$/compiler-plugin" />
             <option value="$PROJECT_DIR$/compiler-plugin-gradle" />
+            <option value="$PROJECT_DIR$/compiler-plugin/kotlin-2.4" />
             <option value="$PROJECT_DIR$/detekt-rules" />
+            <option value="$PROJECT_DIR$/kotlin-2.4-tests" />
             <option value="$PROJECT_DIR$/plugin-tests" />
             <option value="$PROJECT_DIR$/runtime" />
             <option value="$PROJECT_DIR$/sample" />
