@@ -499,28 +499,27 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 **Distribution**
 
-1. **IntelliJ plugin on the JetBrains Marketplace**, so the required-plugin entry the Gradle plugin writes becomes a
-   one-click install (until then the plugin is installed from disk).
-2. **Maven Central** publishing, so consumers need no extra repository or token (today: GitHub Packages).
-3. **Kotlin version matrix**: CI and a release per supported Kotlin major.minor, since compiler plugins are
+1. **Publish to the JetBrains Marketplace, Maven Central and the Gradle Plugin Portal**: the release workflow is ready
+   (see Releasing); it needs the accounts and their secrets.
+2. **Kotlin version matrix**: CI and a release per supported Kotlin major.minor, since compiler plugins are
    version-locked.
 
 **Validation**
 
-4. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
+3. **Validation groups** (different rule sets per context), weighed against the "an invalid instance never exists"
    guarantee.
 
 **Tooling**
 
-5. **More IntelliJ support**: quick fixes (add a missing `message`, fix a bound), completion for constraint arguments,
+4. **More IntelliJ support**: quick fixes (add a missing `message`, fix a bound), completion for constraint arguments,
     and confirming the constant-argument warning in the editor (it is reported by the build; the editor jar's test is pending).
-6. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
+5. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
     pattern) built from the same constraint table.
 
 **Reach**
 
-7. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
-8. **Documentation site** (GitHub Pages) with the constraint reference and examples.
+6. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+7. **Documentation site** (GitHub Pages) with the constraint reference and examples.
 
 ## Contributing
 
@@ -538,10 +537,20 @@ notes, the Kotlin version it was built for, and the jars). The version is inject
 `fieldvalidator` in `gradle/libs.versions.toml` stays a development placeholder and nothing is committed back.
 Docs-only pushes (`*.md`, `docs/`, `LICENSE`) do not release. You can also run the workflow by hand from the Actions tab.
 
-It needs **no secrets** (built-in `GITHUB_TOKEN`) and is free on a public repository with GitHub-hosted runners.
-`./gradlew publishToMavenLocal` checks the artifacts and POM metadata locally.
-Publishing to Maven Central and the Gradle Plugin Portal is still configured
-(`publishLibrariesToMavenCentral`, `publishGradlePlugin`) but not part of the workflow.
+It needs **no secrets** for that (built-in `GITHUB_TOKEN`) and is free on a public repository with GitHub-hosted
+runners. The IntelliJ plugin zip is attached to every GitHub Release too. `./gradlew publishToMavenLocal` checks the
+artifacts and POM metadata locally.
+
+Three more destinations switch on by themselves once their repository secrets exist (Settings > Secrets and
+variables > Actions); without them the steps are skipped:
+
+| Destination | Secrets | What it gives users |
+|---|---|---|
+| Maven Central | `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD` (a Central Portal user token), `SIGNING_KEY` (ASCII-armored GPG private key), `SIGNING_KEY_PASSWORD` | the libraries without an extra repository or token |
+| Gradle Plugin Portal | `GRADLE_PUBLISH_KEY`, `GRADLE_PUBLISH_SECRET` | `plugins { id(...) }` without `pluginManagement` repositories |
+| JetBrains Marketplace | `JETBRAINS_MARKETPLACE_TOKEN`; optional signing: `PLUGIN_SIGNING_CERTIFICATE_CHAIN`, `PLUGIN_SIGNING_PRIVATE_KEY`, `PLUGIN_SIGNING_PASSWORD` | one-click install from the required-plugin prompt |
+
+The Marketplace needs the plugin uploaded once by hand (it reviews new plugins) before the token can publish updates.
 
 ## License
 

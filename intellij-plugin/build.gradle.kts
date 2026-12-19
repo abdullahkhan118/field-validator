@@ -61,6 +61,15 @@ intellijPlatform {
             untilBuild = provider { null }
         }
     }
+    // Used by the release workflow when the secrets exist; nothing is needed for local builds.
+    publishing {
+        token = providers.environmentVariable("JETBRAINS_MARKETPLACE_TOKEN")
+    }
+    signing {
+        certificateChain = providers.environmentVariable("PLUGIN_SIGNING_CERTIFICATE_CHAIN")
+        privateKey = providers.environmentVariable("PLUGIN_SIGNING_PRIVATE_KEY")
+        password = providers.environmentVariable("PLUGIN_SIGNING_PASSWORD")
+    }
 }
 
 // Ship the FIR jars next to the plugin's lib/ (not on the plugin's own classpath): <plugin>/fir/*.jar

@@ -23,6 +23,11 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Optional destinations switch on when their secrets exist (Settings > Secrets and variables > Actions).
+      HAS_MAVEN_CENTRAL: ${{ secrets.MAVEN_CENTRAL_USERNAME != '' && secrets.SIGNING_KEY != '' }}
+      HAS_PLUGIN_PORTAL: ${{ secrets.GRADLE_PUBLISH_KEY != '' }}
+      HAS_MARKETPLACE: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,12 +63,41 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create the GitHub Release (and tag) with the jars attached
+      - name: Publish to Maven Central
+        if: env.HAS_MAVEN_CENTRAL == 'true'
+        run: ./gradlew publishLibrariesToMavenCentral
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+
+      - name: Publish the Gradle plugin to the Gradle Plugin Portal
+        if: env.HAS_PLUGIN_PORTAL == 'true'
+        run: ./gradlew publishGradlePlugin
+        env:
+          GRADLE_PUBLISH_KEY: ${{ secrets.GRADLE_PUBLISH_KEY }}
+          GRADLE_PUBLISH_SECRET: ${{ secrets.GRADLE_PUBLISH_SECRET }}
+
+      - name: Build the IntelliJ plugin
+        run: ./gradlew -p intellij-plugin buildPlugin
+
+      - name: Publish the IntelliJ plugin to the JetBrains Marketplace
+        if: env.HAS_MARKETPLACE == 'true'
+        run: ./gradlew -p intellij-plugin publishPlugin
+        env:
+          JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+          PLUGIN_SIGNING_CERTIFICATE_CHAIN: ${{ secrets.PLUGIN_SIGNING_CERTIFICATE_CHAIN }}
+          PLUGIN_SIGNING_PRIVATE_KEY: ${{ secrets.PLUGIN_SIGNING_PRIVATE_KEY }}
+          PLUGIN_SIGNING_PASSWORD: ${{ secrets.PLUGIN_SIGNING_PASSWORD }}
+
+      - name: Create the GitHub Release (and tag) with the jars and the IntelliJ plugin attached
         run: |
           ./gradlew publishToMavenLocal
           gh release create "v${{ steps.version.outputs.version }}" --target "$GITHUB_SHA" \
             --notes "Built for Kotlin ${{ steps.version.outputs.kotlin }} (JVM). Use this exact Kotlin minor version." \
             --generate-notes \
-            ~/.m2/repository/io/github/abdullahkhan118/fieldvalidator/*/*/*.jar
+            ~/.m2/repository/io/github/abdullahkhan118/fieldvalidator/*/*/*.jar \
+            intellij-plugin/build/distributions/field-validator-intellij-plugin.zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

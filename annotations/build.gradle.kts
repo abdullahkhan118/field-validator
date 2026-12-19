@@ -21,7 +21,7 @@ mavenPublishing {
     coordinates(group.toString(), "annotations", version.toString())
     pom {
         name.set("annotations")
-        description.set("Constraint annotations (@Range, @Pattern, @Distinct) for field-validator")
+        description.set("Constraint annotations (@Range, @Pattern, @OneOf, ...) for field-validator")
         inceptionYear.set("2026")
         url.set("https://github.com/abdullahkhan118/field-validator")
         licenses {
