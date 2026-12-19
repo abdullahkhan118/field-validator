@@ -48,7 +48,11 @@ class ValidatedCompilerPluginRegistrar : CompilerPluginRegistrar() {
         // consumer passed in; we don't accept any today (see FieldValidatorGradlePlugin's
         // applyToCompilation, which always returns an empty option list).
         IrGenerationExtension.registerExtension(
-            ValidatedIrGenerationExtension(configuration.get(DUMP_DIR_KEY), collectAll = configuration.get(COLLECT_ALL_KEY) ?: false),
+            ValidatedIrGenerationExtension(
+                configuration.get(DUMP_DIR_KEY),
+                collectAll = configuration.get(COLLECT_ALL_KEY) ?: false,
+                testsDirectory = configuration.get(TESTS_DIR_KEY),
+            ),
         )
         // Same idea, for the FIR side: registers our checkers extension so the frontend
         // actually consults it while type-checking every file in the compilation.

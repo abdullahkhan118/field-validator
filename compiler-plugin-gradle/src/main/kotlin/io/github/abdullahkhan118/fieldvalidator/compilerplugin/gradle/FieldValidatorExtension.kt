@@ -25,9 +25,17 @@ abstract class FieldValidatorExtension {
      */
     abstract val collectAllViolations: Property<Boolean>
 
+    /**
+     * Generate boundary tests (with `kotlin.test`) for the module's constrained classes into
+     * `build/generated/field-validator/tests` and run them with the module's tests: on and just past every bound,
+     * expecting success or `ValidationException`. Default: the `fieldvalidator.generateTests` Gradle property, else `false`.
+     */
+    abstract val generateTests: Property<Boolean>
+
     companion object {
         const val NAME = "fieldValidator"
         const val REQUIRE_MESSAGES_PROPERTY = "fieldvalidator.requireMessages"
         const val COLLECT_ALL_PROPERTY = "fieldvalidator.collectAllViolations"
+        const val GENERATE_TESTS_PROPERTY = "fieldvalidator.generateTests"
     }
 }

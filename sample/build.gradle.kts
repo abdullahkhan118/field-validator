@@ -38,3 +38,8 @@ tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 tasks.test {
     useJUnitPlatform()
 }
+
+// Boundary tests generated from the constraints, run with :sample:test (see build/generated/field-validator/tests).
+fieldValidator {
+    generateTests.set(true)
+}

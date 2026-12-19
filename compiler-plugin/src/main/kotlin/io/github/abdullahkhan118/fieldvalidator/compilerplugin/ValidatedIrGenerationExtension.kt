@@ -82,9 +82,14 @@ import org.jetbrains.kotlin.name.Name
  * Classes without any field-validator annotation are not touched.
  */
 @OptIn(UnsafeDuringIrConstructionAPI::class)
-class ValidatedIrGenerationExtension(dumpDirectory: String? = null, private val collectAll: Boolean = false) : IrGenerationExtension {
+class ValidatedIrGenerationExtension(
+    dumpDirectory: String? = null,
+    private val collectAll: Boolean = false,
+    testsDirectory: String? = null,
+) : IrGenerationExtension {
 
     private val dumper = dumpDirectory?.let { GeneratedCodeDumper(java.io.File(it)) }
+    private val tests = testsDirectory?.let { TestCaseGenerator(java.io.File(it)) }
 
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         moduleFragment.files.forEach { file ->
@@ -95,6 +100,8 @@ class ValidatedIrGenerationExtension(dumpDirectory: String? = null, private val 
 
                 override fun visitClass(declaration: IrClass) {
                     declaration.acceptChildrenVoid(this)
+                    // Generated from the class as written, before the plugin adds its own members.
+                    tests?.generate(declaration, file)
                     ClassProcessor(declaration, file, pluginContext, dumper, collectAll).process()
                 }
 

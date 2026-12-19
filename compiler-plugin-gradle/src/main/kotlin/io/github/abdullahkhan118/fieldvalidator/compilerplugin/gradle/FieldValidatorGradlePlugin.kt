@@ -36,6 +36,13 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
             fun flag(name: String) = target.provider { target.findProperty(name)?.toString()?.toBoolean() ?: false }
             requireMessages.convention(flag(FieldValidatorExtension.REQUIRE_MESSAGES_PROPERTY))
             collectAllViolations.convention(flag(FieldValidatorExtension.COLLECT_ALL_PROPERTY))
+            generateTests.convention(flag(FieldValidatorExtension.GENERATE_TESTS_PROPERTY))
+        }
+        target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+            target.afterEvaluate {
+                val settings = target.extensions.getByType(FieldValidatorExtension::class.java)
+                if (settings.generateTests.get()) target.dependencies.add("testImplementation", "org.jetbrains.kotlin:kotlin-test")
+            }
         }
         requireIntellijPlugin(target)
         target.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
@@ -109,11 +116,29 @@ abstract class FieldValidatorGradlePlugin : KotlinCompilerPluginSupportPlugin {
             }
         }
         val settings = project.extensions.getByType(FieldValidatorExtension::class.java)
+        val testsDirectory = project.layout.buildDirectory.dir("generated/field-validator/tests")
+        when (kotlinCompilation.name) {
+            // Main writes the tests; test compiles and runs them.
+            "main" -> kotlinCompilation.compileTaskProvider.configure { task ->
+                task.outputs.dir(testsDirectory).optional()
+                task.inputs.property(FieldValidatorExtension.GENERATE_TESTS_PROPERTY, settings.generateTests)
+                // Not cleared per compilation: incremental builds only revisit changed classes (`clean` drops stale tests).
+            }
+            "test" -> {
+                kotlinCompilation.defaultSourceSet.kotlin.srcDir(testsDirectory)
+                kotlinCompilation.compileTaskProvider.configure { task ->
+                    task.dependsOn(project.tasks.named(kotlinCompilation.target.compilations.getByName("main").compileKotlinTaskName))
+                }
+            }
+        }
         return project.provider {
             buildList {
                 if (enabled.get()) add(FilesSubpluginOption("dumpDir", listOf(directory.get().asFile), FilesOptionKind.INTERNAL))
                 if (settings.requireMessages.get()) add(SubpluginOption("requireMessages", "true"))
                 if (settings.collectAllViolations.get()) add(SubpluginOption("collectAllViolations", "true"))
+                if (kotlinCompilation.name == "main" && settings.generateTests.get()) {
+                    add(FilesSubpluginOption("testsDir", listOf(testsDirectory.get().asFile), FilesOptionKind.INTERNAL))
+                }
             }
         }
     }

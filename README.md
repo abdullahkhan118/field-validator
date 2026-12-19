@@ -291,6 +291,32 @@ Notes:
 @Range(min = 18, max = 150, message = "must be an adult") val age: Int   // User.age: must be an adult
 ```
 
+### Generated boundary tests (optional, per module)
+
+With `generateTests` on, the plugin writes boundary tests for every public constrained class and runs them with the
+module's tests (`kotlin.test`, added for you):
+
+```kotlin
+// build.gradle.kts (or fieldvalidator.generateTests=true in gradle.properties)
+fieldValidator { generateTests.set(true) }
+```
+
+```kotlin
+// build/generated/field-validator/tests/.../AgeConstraintsTest.kt (generated)
+class AgeConstraintsTest {
+    @Test fun `years = -1 is rejected`() { assertFailsWith<ValidationException> { Age(years = -1) } }
+    @Test fun `years = 0 is accepted`() { Age(years = 0) }
+    @Test fun `years = 150 is accepted`() { Age(years = 150) }
+    @Test fun `years = 151 is rejected`() { assertFailsWith<ValidationException> { Age(years = 151) } }
+}
+```
+
+Each constrained parameter gets the values on and just past its bounds (ranges, signs, sizes, `@OneOf`, blank,
+`@Email`), with valid values for the other parameters; parameters with defaults are left out. A class is skipped
+when no valid baseline can be built (a parameter of another type without a default, a `@Pattern` without a default,
+a custom constraint or a `@Check` rule). They guard against a constraint being changed or removed by accident.
+Tests of deleted classes stay until `./gradlew clean`.
+
 ### Invalid constant arguments are warnings
 
 A call whose constant argument breaks a constraint can only throw, so the compiler warns at the argument, in the
@@ -516,12 +542,10 @@ Planned, roughly in priority order. Each item lands on its own small branch.
 
 4. **More IntelliJ support**: quick fixes (add a missing `message`, fix a bound), completion for constraint arguments,
     and confirming the constant-argument warning in the editor (it is reported by the build; the editor jar's test is pending).
-5. **Generated tests**: boundary tests per constrained class (min - 1, min, max, max + 1, blank, non-matching
-    pattern) built from the same constraint table.
 
 **Reach**
 
-6. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
+5. **Kotlin Multiplatform** (JS, Native, Wasm): the checks are plain Kotlin, so mostly a multiplatform runtime.
 
 ## Contributing
 

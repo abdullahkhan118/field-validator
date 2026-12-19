@@ -14,6 +14,7 @@ dependencies {
     testImplementation(libs.kotlin.serialization.compiler.plugin)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit.jupiter)
+    testImplementation(kotlin("test"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
